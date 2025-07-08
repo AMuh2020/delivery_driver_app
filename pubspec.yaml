@@ -1,0 +1,23 @@
+name: delivery_driver_app
+description: "A new Flutter project."
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.8.1
+
+dependencies:
+  firebase_core: ^3.15.1
+  firebase_messaging: ^15.2.9
+  flutter:
+    sdk: flutter
+  http: ^1.4.0
+  shared_preferences: ^2.5.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
