@@ -1,4 +1,4 @@
-import 'package:delivery_driver_app/pages/home_page.dart';
+import 'package:delivery_driver_app/pages/main_page.dart';
 import 'package:flutter/material.dart';
 import 'package:delivery_driver_app/services/auth_api_service.dart';
 
@@ -30,7 +30,7 @@ class _LoginPageState extends State<LoginPage> {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (context) => const HomePage(),
+          builder: (context) => const MainPage(),
         ),
       );
     } catch (e) {

@@ -11,8 +11,10 @@ dependencies:
   firebase_messaging: ^15.2.9
   flutter:
     sdk: flutter
+  geolocator: ^14.0.2
   http: ^1.4.0
   shared_preferences: ^2.5.3
+  web_socket_channel: ^3.0.3
 
 dev_dependencies:
   flutter_test:

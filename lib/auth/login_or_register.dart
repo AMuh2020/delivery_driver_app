@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:delivery_driver_app/pages/home_page.dart';
+import 'package:delivery_driver_app/pages/main_page.dart';
 import 'package:delivery_driver_app/pages/auth/login_page.dart';
 import 'package:delivery_driver_app/pages/auth/register_page.dart';
 import 'package:delivery_driver_app/services/auth_api_service.dart';
@@ -40,7 +40,7 @@ class _LoginOrRegisterState extends State<LoginOrRegister> {
       await _authApiService.checkLoginWithToken();
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(builder: (context) =>  const HomePage()),
+        MaterialPageRoute(builder: (context) =>  const MainPage()),
         (Route<dynamic> route) => false,
       );
       return;

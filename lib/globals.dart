@@ -1,3 +1,4 @@
 library;
 
-String serverUrl = "http://192.168.100.165:8000"; // Replace with your actual server URL
+String host = "192.168.68.51"; // Replace with your actual host IP
+String serverUrl = "http://${host}:8000"; // Replace with your actual server URL
