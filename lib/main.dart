@@ -1,9 +1,11 @@
 import 'package:delivery_driver_app/auth/login_or_register.dart';
+import 'package:delivery_driver_app/services/location_service.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:delivery_driver_app/firebase_options.dart';
 import 'package:delivery_driver_app/services/fcm_message_service.dart';
 import 'package:delivery_driver_app/services/shared_preferences_service.dart';
+import 'package:flutter/services.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -15,6 +17,11 @@ void main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
   await FcmMessageService().initialize();
+
+  await LocationService().handleLocationPermission();
+
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+
   runApp(const MainApp());
 }
 

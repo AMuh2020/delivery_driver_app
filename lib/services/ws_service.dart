@@ -48,7 +48,7 @@ class WsService {
   Timer? _locationTimer;
   
   // Configuration
-  final String _wsUrl = 'ws://${globals.host}:8000/ws/driver/';
+  final String _wsUrl = 'wss://${globals.host}/ws/driver/';
   final Duration _reconnectDelay = const Duration(seconds: 5);
   final Duration _availableLocationUpdateInterval = const Duration(seconds: 40);    // When available
   final Duration _enRoutePickupLocationUpdateInterval = const Duration(seconds: 15); // En route to pickup
@@ -327,6 +327,9 @@ class WsService {
 
   /// Start sending periodic location updates
   void _startLocationUpdates() {
+    // send intial location
+    _sendLocationUpdate();
+
     _locationTimer?.cancel();
     
     // Use different intervals based on driver state

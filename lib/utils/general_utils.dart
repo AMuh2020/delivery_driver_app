@@ -1,3 +1,4 @@
+import 'package:delivery_driver_app/services/shared_preferences_service.dart';
 import 'package:flutter/material.dart';
 
 enum SnackBarType {
@@ -51,4 +52,13 @@ void showSnackbar(BuildContext context, String message, SnackBarType type,{Durat
   );
 
   ScaffoldMessenger.of(context).showSnackBar(snackBar);
+}
+
+
+void saveOrder(Map<String, dynamic> OrderDetails){
+  final _prefs = SharedPreferencesService();
+  
+  // save accepted order for persistance over the course of the delivery
+  _prefs.setString(key, value);
+  
 }

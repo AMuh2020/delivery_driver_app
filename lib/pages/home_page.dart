@@ -48,8 +48,7 @@ class _HomePageState extends State<HomePage> {
     _isOnline = _wsService.isConnected;
     _isWebSocketConnected = _wsService.isConnected;
     _currentWebSocketState = _wsService.currentState;
-    _isLocationTracking = _wsService.driverState == DriverState.enRoutePickup || 
-                         _wsService.driverState == DriverState.enRouteDelivery;
+    _isLocationTracking = _wsService.driverState == DriverState.enRouteDelivery;
     
     _initializeServices();
   }
@@ -67,7 +66,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _initializeServices() async {
     // Initialize FCM service
-    await _fcmService.initialize();
+    // await _fcmService.initialize();
     
     // Listen for FCM messages (for other notifications, not orders)
     _fcmSubscription = _fcmService.messageStream.listen((message) {
