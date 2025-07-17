@@ -1,10 +1,12 @@
 import 'package:delivery_driver_app/auth/login_or_register.dart';
 import 'package:delivery_driver_app/services/location_service.dart';
+import 'package:delivery_driver_app/services/location_service.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:delivery_driver_app/firebase_options.dart';
 import 'package:delivery_driver_app/services/fcm_message_service.dart';
 import 'package:delivery_driver_app/services/shared_preferences_service.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/services.dart';
 
 void main() async {
@@ -18,6 +20,7 @@ void main() async {
   );
   await FcmMessageService().initialize();
 
+  // get location permission
   await LocationService().handleLocationPermission();
 
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);

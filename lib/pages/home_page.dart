@@ -1,14 +1,21 @@
-import 'package:delivery_driver_app/components/order_notification_overlay.dart';
 import 'package:delivery_driver_app/components/status_card.dart';
 import 'package:delivery_driver_app/components/waiting_for_order.dart';
+import 'package:delivery_driver_app/components/driver_header.dart';
+import 'package:delivery_driver_app/components/online_toggle.dart';
+import 'package:delivery_driver_app/components/current_delivery_section.dart';
+import 'package:delivery_driver_app/components/active_order_card.dart';
+import 'package:delivery_driver_app/components/completion_code_dialog.dart';
+import 'package:delivery_driver_app/components/debug_section.dart';
+import 'package:delivery_driver_app/models/order.dart';
 import 'package:delivery_driver_app/services/shared_preferences_service.dart';
 import 'package:delivery_driver_app/services/ws_service.dart';
 import 'package:delivery_driver_app/services/fcm_message_service.dart';
-import 'package:delivery_driver_app/services/order_api_service.dart';
-import 'package:delivery_driver_app/models/order.dart';
+import 'package:delivery_driver_app/services/order_handler.dart';
+import 'package:delivery_driver_app/services/order_state_manager.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'dart:async';
+import 'package:delivery_driver_app/utils/general_utils.dart' as general_utils;
 
 class HomePage extends StatefulWidget {
   final WsService wsService; // Accept WebSocket service as parameter
@@ -23,43 +30,62 @@ class _HomePageState extends State<HomePage> {
   late final WsService _wsService;
   final _prefs = SharedPreferencesService();
   final _fcmService = FcmMessageService();
-  final _orderApiService = OrderApiService();
+  late final OrderHandler _orderHandler;
+  late final OrderStateManager _orderStateManager;
   
   bool _isOnline = false;
   bool _isLocationTracking = false;
   bool _isWebSocketConnected = false;
   WebSocketState _currentWebSocketState = WebSocketState.disconnected;
-  List<Order> _pendingOrders = [];
-  Order? _currentOrder;
-  Timer? _orderTimer;
-  int _orderTimeRemaining = 30;
-  bool _isProcessingOrder = false;
+  // replace with a more structured order object
+  Map<String, dynamic>? _currentOrderDetails; // Store current order details
+
   
   StreamSubscription? _fcmSubscription;
   StreamSubscription? _wsStateSubscription;
   StreamSubscription? _wsErrorSubscription;
   StreamSubscription? _wsOrderSubscription;
+  StreamSubscription? _wsDriverStateSubscription;
+
   @override
   void initState() {
     super.initState();
     _wsService = widget.wsService; // Use the passed WebSocket service
     
+    // Initialize order handler
+    _orderHandler = OrderHandler(
+      context: context,
+      wsService: _wsService,
+      prefs: _prefs,
+      onLocationTrackingStart: _startLocationTracking,
+    );
+    
+    // Initialize order state manager
+    _orderStateManager = OrderStateManager(
+      prefs: _prefs,
+      wsService: _wsService,
+    );
+    
     // Initialize online status based on current WebSocket state
     _isOnline = _wsService.isConnected;
     _isWebSocketConnected = _wsService.isConnected;
     _currentWebSocketState = _wsService.currentState;
-    _isLocationTracking = _wsService.driverState == DriverState.enRouteDelivery;
+    _isLocationTracking = _wsService.driverState == DriverState.enRoutePickup || 
+                         _wsService.driverState == DriverState.orderReadyForPickup ||
+                         _wsService.driverState == DriverState.enRouteDelivery;
+    
     
     _initializeServices();
   }
 
   @override
   void dispose() {
-    _orderTimer?.cancel();
+    _orderHandler.dispose();
     _fcmSubscription?.cancel();
     _wsStateSubscription?.cancel();
     _wsErrorSubscription?.cancel();
     _wsOrderSubscription?.cancel();
+    _wsDriverStateSubscription?.cancel();
     // DO NOT call _wsService.forceDisconnect() here - let the parent handle it
     super.dispose();
   }
@@ -75,7 +101,32 @@ class _HomePageState extends State<HomePage> {
 
     // Listen for WebSocket orders
     _wsOrderSubscription = _wsService.orderStream.listen((orderData) {
-      _handleIncomingOrder(orderData);
+      if (orderData['type'] == 'restore_order') {
+        print('Restoring current order from WebSocket...');
+        print('Order data: $orderData');
+        // Handle order restoration
+        _orderHandler.handleCurrentOrderStatus(orderData);
+        
+        // Update current order details for UI
+        final orderDetails = orderData['order_details'];
+        if (orderDetails != null) {
+          setState(() {
+            _currentOrderDetails = {
+              'order_id': orderDetails['order_id'],
+              'restaurant_name': orderDetails['restaurant_name'],
+              'pickup_address': orderDetails['pickup_address'],
+              'dropoff_address': orderDetails['dropoff_address'],
+              'delivery_fee': orderDetails['delivery_fee'].toString(),
+              'customer_name': orderDetails['customer_name'],
+              'special_instructions': orderDetails['special_instructions'],
+              'order_time': orderDetails['order_time'],
+            };
+          });
+        }
+      } else {
+        // Handle new incoming orders
+        _orderHandler.handleIncomingOrder(orderData);
+      }
     });
 
     // Listen for WebSocket state changes
@@ -84,6 +135,11 @@ class _HomePageState extends State<HomePage> {
         _currentWebSocketState = state;
         _isWebSocketConnected = state == WebSocketState.connected;
       });
+
+      // once connected, request current order status
+      if (state == WebSocketState.connected) {
+        _restoreOrderState();
+      }
       
       // Keep switch on during reconnection attempts
       if (state == WebSocketState.reconnecting && !_isOnline) {
@@ -110,49 +166,46 @@ class _HomePageState extends State<HomePage> {
     // Listen for WebSocket connection errors
     _wsErrorSubscription = _wsService.errorStream.listen((errorMessage) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(errorMessage),
-            backgroundColor: Colors.red,
-            duration: const Duration(seconds: 3),
-          ),
+        general_utils.showSnackbar(
+          context,
+          'WebSocket error: $errorMessage',
+          general_utils.SnackBarType.error,
         );
       }
     });
     
-    // Listen for WebSocket delivery mode changes
-    _wsService.stateStream.listen((state) {
-      // Update UI when delivery mode changes
-      final isInActiveOrder = _wsService.driverState == DriverState.enRoutePickup || 
-                             _wsService.driverState == DriverState.enRouteDelivery;
-      if (isInActiveOrder != _isLocationTracking) {
-        setState(() {
-          _isLocationTracking = isInActiveOrder;
-        });
-        
-        if (isInActiveOrder) {
-          _showDeliveryStartedNotification();
-        } else {
-          _showDeliveryEndedNotification();
+    // Listen for driver state changes
+    _wsDriverStateSubscription = _wsService.driverStateStream.listen((driverState) {
+      setState(() {
+        // Update location tracking based on driver state
+        _isLocationTracking = driverState == DriverState.enRoutePickup || 
+                             driverState == DriverState.orderReadyForPickup ||
+                             driverState == DriverState.enRouteDelivery;
+      });
+      
+      // Show notifications for state changes
+      if (driverState == DriverState.enRoutePickup || 
+          driverState == DriverState.orderReadyForPickup ||
+          driverState == DriverState.enRouteDelivery) {
+        _showDeliveryStartedNotification();
+      } else if (driverState == DriverState.available) {
+        _showDeliveryEndedNotification();
+      }
+      
+      // Show specific notification when order becomes ready
+      if (driverState == DriverState.orderReadyForPickup) {
+        if (mounted) {
+          general_utils.showSnackbar(
+            context,
+            'Order is ready for pickup! You can now mark it as picked up.',
+            general_utils.SnackBarType.success,
+          );
         }
       }
     });
-  }
 
-  void _handleIncomingOrder(Map<String, dynamic> orderData) {
-    try {
-      // Create order from WebSocket data
-      orderData = orderData['order_details'] ?? orderData; // Handle different formats
-      if (orderData.containsKey('order_id')) {
-        final order = Order.fromMap(orderData);
-        setState(() {
-          _pendingOrders.add(order);
-        });
-        _showOrderNotification(order);
-      }
-    } catch (e) {
-      print('Error parsing incoming order: $e');
-    }
+    // after all subscriptions are set up, restore the order state
+    _restoreOrderState();
   }
 
   void _handleFCMMessage(RemoteMessage message) {
@@ -165,12 +218,10 @@ class _HomePageState extends State<HomePage> {
         case 'driver_notification':
           // Handle driver-specific notifications
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(messageData['message'] ?? 'New notification'),
-                backgroundColor: Colors.blue,
-                duration: const Duration(seconds: 3),
-              ),
+            general_utils.showSnackbar(
+              context,
+              messageData['message'] ?? 'New notification received',
+              general_utils.SnackBarType.info,
             );
           }
           break;
@@ -184,141 +235,16 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  void _showOrderNotification(Order order) {
-    if (_currentOrder != null) {
-      // If there's already an order being displayed, add to pending list
-      return;
-    }
-
-    setState(() {
-      _currentOrder = order;
-      _orderTimeRemaining = 30;
-    });
-
-    // Start countdown timer
-    _orderTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      setState(() {
-        _orderTimeRemaining--;
-      });
-
-      if (_orderTimeRemaining <= 0) {
-        _declineOrder();
-        timer.cancel();
-      }
-    });
-  }
-
-  void _acceptOrder() async {
-    if (_currentOrder == null || _isProcessingOrder) return;
-
-    setState(() {
-      _isProcessingOrder = true;
-    });
-
-    _orderTimer?.cancel();
-    
-    try {
-      // Send order acceptance through WebSocket
-      _wsService.sendOrderAccepted(_currentOrder!.id);
-      
-      // Get driver ID from preferences
-      final driverId = _prefs.getInt('driver_id')?.toString();
-      if (driverId != null) {
-        _wsService.acceptOrder(_currentOrder!.id, driverId);
-      }
-      
-      // Start location tracking for the accepted order
-      _startLocationTracking();
-      
-      // Show success message
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Order accepted successfully!'),
-          backgroundColor: Colors.green,
-        ),
-      );
-      
-      setState(() {
-        _currentOrder = null;
-        _orderTimeRemaining = 30;
-        _isProcessingOrder = false;
-      });
-      
-    } catch (e) {
-      print('Error accepting order: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Network error occurred'),
-          backgroundColor: Colors.red,
-        ),
-      );
-      
-      setState(() {
-        _isProcessingOrder = false;
-      });
-    }
-
-    // Show next pending order if any
-    if (_pendingOrders.isNotEmpty) {
-      final nextOrder = _pendingOrders.removeAt(0);
-      _showOrderNotification(nextOrder);
-    }
-  }
-
-  void _declineOrder() async {
-    if (_currentOrder == null || _isProcessingOrder) return;
-
-    setState(() {
-      _isProcessingOrder = true;
-    });
-
-    _orderTimer?.cancel();
-    
-    try {
-      // Send order denial through WebSocket
-      _wsService.sendOrderDenied(_currentOrder!.id, reason: 'Declined by driver');
-      
-      // Show success message
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Order declined'),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      
-    } catch (e) {
-      print('Error declining order: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Network error occurred'),
-          backgroundColor: Colors.red,
-        ),
-      );
-    }
-    
-    setState(() {
-      _currentOrder = null;
-      _orderTimeRemaining = 30;
-      _isProcessingOrder = false;
-    });
-
-    // Show next pending order if any
-    if (_pendingOrders.isNotEmpty) {
-      final nextOrder = _pendingOrders.removeAt(0);
-      _showOrderNotification(nextOrder);
-    }
-  }
-
   void _toggleOnlineStatus() async {
     // Prevent disconnecting during active delivery
     if (_isOnline && _wsService.isInActiveOrder) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Cannot go offline during active delivery'),
-          backgroundColor: Colors.red,
-          duration: const Duration(seconds: 3),
-        ),
-      );
+      if (mounted) {
+        general_utils.showSnackbar(
+          context,
+          'Cannot go offline during an active delivery',
+          general_utils.SnackBarType.warning,
+        );
+      }
       return;
     }
     
@@ -339,7 +265,7 @@ class _HomePageState extends State<HomePage> {
         _wsService.connect();
         
         // Give it a moment to connect, then check if it failed
-        await Future.delayed(const Duration(milliseconds: 500));
+        // await Future.delayed(const Duration(milliseconds: 500));
         
         // If connected, set driver to available
         if (_wsService.isConnected) {
@@ -353,12 +279,10 @@ class _HomePageState extends State<HomePage> {
         });
         
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Failed to connect to server: ${e.toString()}'),
-              backgroundColor: Colors.red,
-              duration: const Duration(seconds: 3),
-            ),
+          general_utils.showSnackbar(
+            context,
+            'Failed to connect to server: $e',
+            general_utils.SnackBarType.error,
           );
         }
       }
@@ -371,6 +295,9 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       _isLocationTracking = true;
     });
+    
+    // Reload order details when starting location tracking
+    _loadCurrentOrderDetails();
   }
 
   void _stopLocationTracking() async {
@@ -379,36 +306,10 @@ class _HomePageState extends State<HomePage> {
     });
     
     // Complete the delivery if there's an active order
-    final currentOrderId = _prefs.getInt('current_order_id');
-    if (currentOrderId != null) {
-      try {
-        final result = await _orderApiService.completeDelivery(currentOrderId.toString());
-        
-        if (result['success']) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Delivery completed successfully!'),
-              backgroundColor: Colors.green,
-            ),
-          );
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(result['message'] ?? 'Failed to complete delivery'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
-      } catch (e) {
-        print('Error completing delivery: $e');
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Network error occurred'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
+    // final currentOrderId = _prefs.getInt('current_order_id');
+    // if (currentOrderId != null) {
+    //   _orderHandler.sendCompleteDelivery(currentOrderId.toString());
+    // }
     
     setState(() {
       _isLocationTracking = false;
@@ -417,294 +318,199 @@ class _HomePageState extends State<HomePage> {
 
   void _showDeliveryStartedNotification() {
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Delivery started! Location tracking is now active.'),
-          backgroundColor: Colors.green,
-          duration: const Duration(seconds: 3),
-        ),
+      general_utils.showSnackbar(
+        context,
+        'Delivery started! Location tracking enabled.',
+        general_utils.SnackBarType.success,
       );
     }
   }
 
   void _showDeliveryEndedNotification() {
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Delivery completed! Location tracking stopped.'),
-          backgroundColor: Colors.blue,
-          duration: const Duration(seconds: 3),
-        ),
+      general_utils.showSnackbar(
+        context,
+        'Delivery ended! Location tracking disabled.',
+        general_utils.SnackBarType.info,
       );
     }
   }
 
+  void _loadCurrentOrderDetails() {
+    final orderDetails = _prefs.getJson('current_order_details');
+    if (orderDetails != null) {
+      setState(() {
+        _currentOrderDetails = orderDetails;
+      });
+    }
+  }
 
+  Future<void> _restoreOrderState() async {
+    print('Restoring order state..., wsService: ${_wsService.isConnected}');
+    try {
+      // Request current order status from WebSocket if connected
+      if (_wsService.isConnected) {
+        await _orderHandler.restoreCurrentOrder();
+      } else {
+        // If not connected, fall back to SharedPreferences for now
+        final orderStateInfo = await _orderStateManager.restoreOrderStateFromPrefs();
+        if (orderStateInfo != null) {
+          setState(() {
+            _currentOrderDetails = orderStateInfo.orderDetails;
+            _isLocationTracking = orderStateInfo.driverState == DriverState.enRoutePickup || 
+                                 orderStateInfo.driverState == DriverState.orderReadyForPickup ||
+                                 orderStateInfo.driverState == DriverState.enRouteDelivery;
+            _isOnline = true; // If we have an active order, we should be online
+          });
+          
+          print('Order state restored from SharedPreferences: ${orderStateInfo.driverState} for order ${orderStateInfo.orderId}');
+          
+          // Show a notification that we've restored the order
+          if (mounted) {
+            String stateText;
+            switch (orderStateInfo.driverState) {
+              case DriverState.enRoutePickup:
+                stateText = 'pickup';
+                break;
+              case DriverState.orderReadyForPickup:
+                stateText = 'ready for pickup';
+                break;
+              case DriverState.enRouteDelivery:
+                stateText = 'delivery';
+                break;
+              default:
+                stateText = 'active';
+            }
+            
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Restored $stateText order (${orderStateInfo.elapsedTime})'),
+                backgroundColor: Colors.blue,
+                duration: const Duration(seconds: 3),
+              ),
+            );
+          }
+        } else {
+          // No ongoing order, just load any stored details
+          _loadCurrentOrderDetails();
+        }
+      }
+    } catch (e) {
+      print('Error restoring order state: $e');
+      // Fallback to loading order details
+      _loadCurrentOrderDetails();
+    }
+  }
 
-  
+  void _showCompletionCodeDialog() {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => CompletionCodeDialog(
+        onSuccess: _completeDeliveryWithCode,
+        onCancel: () => Navigator.of(context).pop(),
+      ),
+    );
+  }
+
+  void _completeDeliveryWithCode(String code) async {
+    print('Completing delivery with code: $code');
+    _orderHandler.sendCompleteDelivery(code);
+    // _stopLocationTracking();
+  }
+
+  void _markOrderAsPickedUp() async {
+    try {
+      // Update the WebSocket service state
+      _wsService.markOrderAsPickedUp();
+      
+      // Update the stored state
+      await _orderStateManager.markAsPickedUp();
+      setState(() {
+        
+      });
+      // Show confirmation
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Order marked as picked up! Now en route to delivery.'),
+            backgroundColor: Colors.orange,
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      print('Error marking order as picked up: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().contains('not ready') 
+                ? 'Order is not ready for pickup yet' 
+                : 'Error updating order status'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: Stack(
-          children: [
-            // Main content
-            SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Header section
-                  _buildHeader(),
-                  const SizedBox(height: 20),
-                  
-                  // Status cards
-                  StatusCard(
-                    currentWebSocketState: _currentWebSocketState,
-                    isLocationTracking: _isLocationTracking,
-                  ),
-                  const SizedBox(height: 20),
-                  
-                  // Online/Offline toggle
-                  _buildOnlineToggle(),
-                  const SizedBox(height: 20),
-                  
-                  // Current delivery section
-                  if (_isOnline && _isLocationTracking)
-                    _buildCurrentDeliverySection(),
-                  
-                  // Order history or empty state
-                  if (_isOnline && !_isLocationTracking)
-                    WaitingForOrder(),
-                  
-                  // Debug section (for development)
-                  if (!_isOnline)
-                    _buildDebugSection(),
-                ],
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Header section
+              DriverHeader(isOnline: _isOnline),
+              const SizedBox(height: 20),
+              
+              // Status cards
+              StatusCard(
+                currentWebSocketState: _currentWebSocketState,
+                isLocationTracking: _isLocationTracking,
               ),
-            ),
-            
-            // Order notification overlay
-            if (_currentOrder != null)
-              OrderNotificationOverlay(
-                currentOrder: _currentOrder!,
-                orderTimeRemaining: _orderTimeRemaining,
-                isProcessingOrder: _isProcessingOrder,
-                acceptOrder: _acceptOrder,
-                declineOrder: _declineOrder,
+              const SizedBox(height: 20),
+              
+              // Online/Offline toggle
+              OnlineToggle(
+                isOnline: _isOnline,
+                isWebSocketConnected: _isWebSocketConnected,
+                wsService: _wsService,
+                onToggle: _toggleOnlineStatus,
               ),
-          ],
+              const SizedBox(height: 20),
+              
+              // Current delivery section
+              if (_isOnline && _isLocationTracking && _currentOrderDetails != null)
+                ActiveOrderCard(
+                  order: Order.fromJson(_currentOrderDetails!),
+                  driverState: _wsService.driverState,
+                  onCompleteDelivery: _showCompletionCodeDialog,
+                  onMarkPickedUp: _markOrderAsPickedUp,
+                ),
+              
+              // Fallback current delivery section (if no order details stored)
+              if (_isOnline && _isLocationTracking && _currentOrderDetails == null)
+                CurrentDeliverySection(
+                  onCompleteDelivery: _showCompletionCodeDialog,
+                ),
+              
+              // Order history or empty state
+              if (_isOnline && !_isLocationTracking)
+                const WaitingForOrder(),
+              
+              // Debug section (for development)
+              if (!_isOnline)
+                DebugSection(
+                  onSimulateOrder: () => _orderHandler.simulateIncomingOrder(),
+                ),
+            ],
+          ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildHeader() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).primaryColor,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.delivery_dining, color: Colors.white, size: 32),
-          const SizedBox(width: 12),
-          Expanded(
-            child:              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'GbeWa Driver',
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Text(
-                    'Ready to deliver orders',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Colors.white.withOpacity(0.8),
-                    ),
-                  ),
-                ],
-              ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: _isOnline ? Colors.green : Colors.red,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              _isOnline ? 'ONLINE' : 'OFFLINE',
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  
-
-  Widget _buildOnlineToggle() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.grey.withOpacity(0.1),
-            spreadRadius: 1,
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Icon(
-            _isOnline ? Icons.work : Icons.work_off,
-            color: _isOnline ? Colors.green : Colors.grey,
-            size: 32,
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _wsService.isInActiveOrder ? 'Delivery Mode - Location Tracking Active' : 
-                  (_isOnline ? (_wsService.isReconnecting ? 'Reconnecting...' : 'You are online') : 'You are offline'),
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                Text(
-                  _wsService.isInActiveOrder ? 'Cannot disconnect during delivery' :
-                  (_isOnline ? 
-                    (_wsService.isReconnecting ? 'Attempting to reconnect to server' : 'Ready to receive orders') : 
-                    _isWebSocketConnected ? 'Tap to go online' : 'Tap to try connecting'),
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Colors.grey[600],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Switch(
-            value: _isOnline,
-            onChanged: _wsService.isInActiveOrder ? null : (value) => _toggleOnlineStatus(),
-            activeColor: Colors.green,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCurrentDeliverySection() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.blue.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.blue.withOpacity(0.3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.local_shipping, color: Colors.blue, size: 24),
-              const SizedBox(width: 8),
-              Text(
-                'Active Delivery',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: Colors.blue,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Location tracking is active. Your location is being shared with the customer.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 12),
-          ElevatedButton.icon(
-            onPressed: _stopLocationTracking,
-            icon: const Icon(Icons.stop),
-            label: const Text('Complete Delivery'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  
-
-  // Test method to simulate receiving an order (for development)
-  void _simulateIncomingOrder() {
-    final testOrder = Order(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      restaurantName: 'Test Restaurant',
-      customerName: 'John Doe',
-      pickupAddress: '123 Restaurant St, City',
-      deliveryAddress: '456 Customer Ave, City',
-      deliveryFee: 100.0,
-      orderTime: DateTime.now(),
-      specialInstructions: 'Ring doorbell twice',
-    );
-    
-    setState(() {
-      _pendingOrders.add(testOrder);
-    });
-    
-    _showOrderNotification(testOrder);
-  }
-
-  Widget _buildDebugSection() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.grey.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.withOpacity(0.3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Test Controls',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ElevatedButton.icon(
-                onPressed: _simulateIncomingOrder,
-                icon: const Icon(Icons.notifications),
-                label: const Text('Test Order'),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

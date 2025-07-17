@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:delivery_driver_app/globals.dart' as globals;
+import 'package:delivery_driver_app/models/order.dart';
 import 'package:delivery_driver_app/services/shared_preferences_service.dart';
 import 'package:http/http.dart' as http;
 
@@ -176,7 +177,7 @@ class OrderApiService {
   }
 
   // Get driver's order history
-  Future<Map<String, dynamic>> getOrderHistory({int page = 1, int limit = 20}) async {
+  Future<List<HistoryOrder>> getOrderHistory({int page = 1, int limit = 20}) async {
     try {
       final driverId = _prefs.getInt('driver_id');
       final response = await http.get(
@@ -188,63 +189,55 @@ class OrderApiService {
       final responseData = jsonDecode(response.body);
       
       if (response.statusCode == 200) {
-        return {
-          'success': true,
-          'data': responseData,
-        };
+        return (responseData as List)
+            .map((order) => HistoryOrder.fromJson(order))
+            .toList();
       } else {
-        return {
-          'success': false,
-          'message': responseData['message'] ?? 'Failed to get order history',
-          'error': responseData,
-        };
+        print('Failed to get order history: ${responseData['message']}');
+        return [];
       }
     } catch (e) {
       print('Error getting order history: $e');
-      return {
-        'success': false,
-        'message': 'Network error occurred',
-        'error': e.toString(),
-      };
+      return [];
     }
   }
 
-  // Complete delivery
-  Future<Map<String, dynamic>> completeDelivery(String orderId) async {
-    try {
-      final response = await http.post(
-        Uri.parse('$_baseUrl/api/orders/$orderId/complete/'),
-        headers: _getAuthHeaders(),
-        body: jsonEncode({
-          'driver_id': _prefs.getInt('driver_id'),
-          'completed_at': DateTime.now().toIso8601String(),
-        }),
-      );
+  // Complete delivery TODO: get rid of this method, use websocket instead
+  // Future<Map<String, dynamic>> completeDelivery(String orderId) async {
+  //   try {
+  //     final response = await http.post(
+  //       Uri.parse('$_baseUrl/api/orders/$orderId/complete/'),
+  //       headers: _getAuthHeaders(),
+  //       body: jsonEncode({
+  //         'driver_id': _prefs.getInt('driver_id'),
+  //         'completed_at': DateTime.now().toIso8601String(),
+  //       }),
+  //     );
 
-      final responseData = jsonDecode(response.body);
+  //     final responseData = jsonDecode(response.body);
       
-      if (response.statusCode == 200) {
-        // Clear the current order ID
-        await _prefs.remove('current_order_id');
-        return {
-          'success': true,
-          'message': 'Delivery completed successfully',
-          'data': responseData,
-        };
-      } else {
-        return {
-          'success': false,
-          'message': responseData['message'] ?? 'Failed to complete delivery',
-          'error': responseData,
-        };
-      }
-    } catch (e) {
-      print('Error completing delivery: $e');
-      return {
-        'success': false,
-        'message': 'Network error occurred',
-        'error': e.toString(),
-      };
-    }
-  }
+  //     if (response.statusCode == 200) {
+  //       // Clear the current order ID
+  //       await _prefs.remove('current_order_id');
+  //       return {
+  //         'success': true,
+  //         'message': 'Delivery completed successfully',
+  //         'data': responseData,
+  //       };
+  //     } else {
+  //       return {
+  //         'success': false,
+  //         'message': responseData['message'] ?? 'Failed to complete delivery',
+  //         'error': responseData,
+  //       };
+  //     }
+  //   } catch (e) {
+  //     print('Error completing delivery: $e');
+  //     return {
+  //       'success': false,
+  //       'message': 'Network error occurred',
+  //       'error': e.toString(),
+  //     };
+  //   }
+  // }
 }

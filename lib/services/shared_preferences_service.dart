@@ -1,4 +1,5 @@
 import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
 
 
 class SharedPreferencesService {
@@ -29,14 +30,101 @@ class SharedPreferencesService {
     return _prefs.getString(key);
   }
 
-  // Write a string value
   Future<bool> setString(String key, String value) async {
     return await _prefs.setString(key, value);
   }
 
-  // Read a boolean value
-  bool? getBool(String key) {
-    return _prefs.getBool(key);
+  // Store JSON data as string
+  Future<bool> setJson(String key, Map<String, dynamic> value) async {
+    try {
+      final jsonString = jsonEncode(value);
+      return await _prefs.setString(key, jsonString);
+    } catch (e) {
+      print('Error encoding JSON for key $key: $e');
+      return false;
+    }
+  }
+
+  // Read JSON data from string
+  Map<String, dynamic>? getJson(String key) {
+    try {
+      final jsonString = _prefs.getString(key);
+      if (jsonString != null) {
+        return jsonDecode(jsonString) as Map<String, dynamic>;
+      }
+      return null;
+    } catch (e) {
+      print('Error decoding JSON for key $key: $e');
+      return null;
+    }
+  }
+
+  // Clear stored order details
+  Future<bool> clearOrderDetails() async {
+    try {
+      await _prefs.remove('current_order_details');
+      await _prefs.remove('current_order_id');
+      await _prefs.remove('driver_state');
+      await _prefs.remove('order_start_time');
+      return true;
+    } catch (e) {
+      print('Error clearing order details: $e');
+      return false;
+    }
+  }
+
+  // Store driver state
+  Future<bool> setDriverState(String state) async {
+    try {
+      return await _prefs.setString('driver_state', state);
+    } catch (e) {
+      print('Error storing driver state: $e');
+      return false;
+    }
+  }
+
+  // Get driver state
+  String? getDriverState() {
+    return _prefs.getString('driver_state');
+  }
+
+  // Store order ready state
+  Future<bool> setOrderReadyForPickup(bool isReady) async {
+    try {
+      return await _prefs.setBool('order_ready_for_pickup', isReady);
+    } catch (e) {
+      print('Error storing order ready state: $e');
+      return false;
+    }
+  }
+
+  // Get order ready state
+  bool getOrderReadyForPickup() {
+    return _prefs.getBool('order_ready_for_pickup') ?? false;
+  }
+
+  // Store order start time
+  Future<bool> setOrderStartTime(DateTime time) async {
+    try {
+      return await _prefs.setString('order_start_time', time.toIso8601String());
+    } catch (e) {
+      print('Error storing order start time: $e');
+      return false;
+    }
+  }
+
+  // Get order start time
+  DateTime? getOrderStartTime() {
+    try {
+      final timeString = _prefs.getString('order_start_time');
+      if (timeString != null) {
+        return DateTime.parse(timeString);
+      }
+      return null;
+    } catch (e) {
+      print('Error parsing order start time: $e');
+      return null;
+    }
   }
 
   // Write a boolean value

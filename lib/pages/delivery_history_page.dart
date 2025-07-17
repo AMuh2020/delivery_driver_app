@@ -50,22 +50,17 @@ class _DeliveryHistoryPageState extends State<DeliveryHistoryPage> {
     try {
       final result = await _orderApiService.getOrderHistory(page: 1, limit: 20);
       
-      if (result['success']) {
-        final data = result['data'];
-        final orders = (data['orders'] as List)
-            .map((orderData) => HistoryOrder.fromMap(orderData))
-            .toList();
-        
+      if (result.isNotEmpty) {
         setState(() {
-          _orders = orders;
-          _hasMoreData = data['has_more'] ?? false;
-          _currentPage = 1;
+          _orders = result;
           _isLoading = false;
+          _hasMoreData = result.length == 20; // Assuming 20 is the limit
+          _currentPage = 1;
         });
       } else {
         setState(() {
-          _errorMessage = result['message'] ?? 'Failed to load order history';
           _isLoading = false;
+          _errorMessage = 'No orders found';
         });
       }
     } catch (e) {
@@ -84,26 +79,19 @@ class _DeliveryHistoryPageState extends State<DeliveryHistoryPage> {
     });
 
     try {
-      final result = await _orderApiService.getOrderHistory(
-        page: _currentPage + 1,
-        limit: 20,
-      );
+      final result = await _orderApiService.getOrderHistory(page: _currentPage + 1, limit: 20);
       
-      if (result['success']) {
-        final data = result['data'];
-        final newOrders = (data['orders'] as List)
-            .map((orderData) => HistoryOrder.fromMap(orderData))
-            .toList();
-        
+      if (result.isNotEmpty) {
         setState(() {
-          _orders.addAll(newOrders);
-          _hasMoreData = data['has_more'] ?? false;
-          _currentPage++;
+          _orders.addAll(result);
           _isLoading = false;
+          _hasMoreData = result.length == 20; // Assuming 20 is the limit
+          _currentPage++;
         });
       } else {
         setState(() {
           _isLoading = false;
+          _hasMoreData = false; // No more data to load
         });
       }
     } catch (e) {

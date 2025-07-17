@@ -19,9 +19,11 @@ enum WebSocketState {
 enum DriverState {
   offline,              // Driver is not available
   available,            // Driver is online and ready to receive orders
-  onOrderAssignment,    // Driver has been assigned an order (deciding to accept/deny)
+  orderAssignmentRequest,    // Driver has been assigned an order (deciding to accept/deny)
   enRoutePickup,       // Driver has accepted and is going to pickup location
+  orderReadyForPickup, // Order is ready for pickup at restaurant
   enRouteDelivery,     // Driver has picked up order and is going to delivery location
+  orderDelivered,     // Order has been delivered
 }
 
 /// Simple WebSocket service for sending location updates to the backend
@@ -62,11 +64,12 @@ class WsService {
   // Driver state management
   DriverState _driverState = DriverState.offline;
   String? _currentOrderId;
-  String? _driverId;
   DriverState get driverState => _driverState;
   String? get currentOrderId => _currentOrderId;
+  bool get isOrderReadyForPickup => _driverState == DriverState.orderReadyForPickup;
   int get reconnectAttempts => _reconnectAttempts; // For debugging/monitoring
   bool get isInActiveOrder => _driverState == DriverState.enRoutePickup || 
+                              _driverState == DriverState.orderReadyForPickup ||
                               _driverState == DriverState.enRouteDelivery;
   bool get isReconnecting => _state == WebSocketState.reconnecting;
   
@@ -89,11 +92,18 @@ class WsService {
       StreamController<Map<String, dynamic>>.broadcast();
   Stream<Map<String, dynamic>> get orderStream => _orderController.stream;
 
+  // Driver state notifications
+  final StreamController<DriverState> _driverStateController = 
+      StreamController<DriverState>.broadcast();
+  Stream<DriverState> get driverStateStream => _driverStateController.stream;
+
   /// Start the WebSocket connection
   /// Will try to connect once, if it fails it stops
   /// During active order, connection is managed automatically
   void connect() {
-    if (_driverState == DriverState.enRoutePickup || _driverState == DriverState.enRouteDelivery) {
+    if (_driverState == DriverState.enRoutePickup || 
+        _driverState == DriverState.orderReadyForPickup ||
+        _driverState == DriverState.enRouteDelivery) {
       print('Cannot manually connect during active order - connection is managed automatically');
       return;
     }
@@ -116,7 +126,9 @@ class WsService {
 
   /// Stop the WebSocket connection and all timers
   void disconnect() {
-    if (_driverState == DriverState.enRoutePickup || _driverState == DriverState.enRouteDelivery) {
+    if (_driverState == DriverState.enRoutePickup || 
+        _driverState == DriverState.orderReadyForPickup ||
+        _driverState == DriverState.enRouteDelivery) {
       print('Cannot disconnect during active order');
       return;
     }
@@ -130,7 +142,7 @@ class WsService {
   /// Accept an order - driver state changes to en route pickup
   void acceptOrder(String orderId, String driverId) {
     _currentOrderId = orderId;
-    _driverId = driverId;
+    _prefs.setOrderReadyForPickup(false);
     _setDriverState(DriverState.enRoutePickup);
     
     // Restart location updates with pickup interval
@@ -157,7 +169,6 @@ class WsService {
   void completeDelivery() {
     _setDriverState(DriverState.available);
     _currentOrderId = null;
-    _driverId = null;
     
     // Restart location updates with normal interval
     if (_state == WebSocketState.connected) {
@@ -226,20 +237,64 @@ class WsService {
           _setDriverState(DriverState.available);
           break;
           
-        case 'new_order_assigned':
-          print('New order assigned via WebSocket');
-          _setDriverState(DriverState.onOrderAssignment);
+        case 'order_assign_request':
+          print('New order request via WebSocket');
+          _setDriverState(DriverState.orderAssignmentRequest);
           _orderController.add(messageData);
           break;
           
         case 'order_ready_for_pickup':
           print('Order ready for pickup message received');
-          _orderController.add(messageData);
+          _prefs.setOrderReadyForPickup(true);
+          _setDriverState(DriverState.orderReadyForPickup);
+          // _orderController.add(messageData);
           break;
           
-        case 'order_delivery_update':
+        case 'order_status_update':
           print('Order delivery update received');
-          _orderController.add(messageData);
+          // _orderController.add(messageData);
+          break;
+          
+        case 'current_order_status':
+          print('Current order status received: ${messageData['status']}');
+          final orderData = messageData['order_details'];
+          final status = messageData['status'];
+          String driverStateString = '';
+          switch (status) {
+            case 'preparing' || 'assigned':
+              driverStateString = 'enRoutePickup';
+              break;
+            case 'ready':
+              driverStateString = 'orderReadyForPickup';
+              break;
+            case 'on_the_way':
+              driverStateString = 'enRouteDelivery';
+              break;
+            case 'delivered':
+              driverStateString = 'orderDelivered';
+              break;
+            default:
+              print('Unknown order status: $status');
+          }
+          
+          
+          if (orderData != null) {
+            // Parse driver state and set it
+            final driverState = _parseDriverStateString(driverStateString);
+            _setDriverState(driverState);
+            _currentOrderId = orderData['order_id']?.toString();
+            
+            // Send order data to order handler
+            _orderController.add({
+              'type': 'restore_order',
+              'status': status,
+              'order_details': orderData,
+            });
+          } else {
+            // No ongoing order, set to available
+            _setDriverState(DriverState.available);
+            _currentOrderId = null;
+          }
           break;
           
         case 'driver_force_offline':
@@ -248,6 +303,17 @@ class WsService {
           _setState(WebSocketState.disconnected);
           _cleanup();
           _errorController.add('Forced offline: ${messageData['reason']}');
+          break;
+        case 'delivery_confirm_response':
+          print('Delivery confirmation response received: ${messageData['message']}');
+          if (messageData['response'] == 'accepted') {
+            print('Delivery confirmed successfully');
+            _setDriverState(DriverState.orderDelivered);
+            _prefs.clearOrderDetails();
+          } else {
+            print('Delivery confirmation failed: ${messageData['error']}');
+          }
+
           break;
           
         default:
@@ -340,6 +406,8 @@ class WsService {
         break;
       case DriverState.enRoutePickup:
         interval = _enRoutePickupLocationUpdateInterval;
+      case DriverState.orderReadyForPickup:
+        interval = _enRoutePickupLocationUpdateInterval;
         break;
       case DriverState.enRouteDelivery:
         interval = _enRouteDeliveryLocationUpdateInterval;
@@ -429,6 +497,36 @@ class WsService {
     print('Order delivered confirmation sent: $orderId');
   }
 
+  /// Request current order status from server
+  void requestCurrentOrderStatus() {
+    final message = {
+      'type': 'get_current_order_status',
+    };
+    _sendMessage(message);
+    print('Requesting current order status from server');
+  }
+
+  // Send order picked up confirmation through WebSocket
+  void sendOrderPickedUpConfirmation(String orderId) {
+    final message = {
+      'type': 'order_picked_up_confirmation',
+      'order_id': orderId,
+    };
+    _sendMessage(message);
+    print('Order picked up confirmation sent: $orderId');
+  }
+
+  // send order delivered confirmation through WebSocket
+  void sendOrderDeliveredConfirmation(String orderId, String code) {
+    final message = {
+      'type': 'order_delivered_confirmation',
+      'order_id': orderId,
+      'completion_code': code,
+    };
+    _sendMessage(message);
+    print('Order delivered confirmation sent: $orderId');
+  }
+
   /// Send a message through the WebSocket
   void _sendMessage(Map<String, dynamic> message) {
     if (_channel != null && _state == WebSocketState.connected) {
@@ -452,16 +550,39 @@ class WsService {
 
   /// Update the current driver state and notify listeners
   void _setDriverState(DriverState newState) {
+    print('Setting driver state to: $newState, current state: $_driverState');
     if (_driverState != newState) {
       _driverState = newState;
+      _driverStateController.add(_driverState);
       print('Driver state changed to: $_driverState');
-      // You can add state change notifications here if needed
+    }
+  }
+
+  /// Parse driver state string to enum
+  DriverState _parseDriverStateString(String stateString) {
+    switch (stateString) {
+      case 'offline':
+        return DriverState.offline;
+      case 'available':
+        return DriverState.available;
+      case 'orderAssignmentRequest':
+        return DriverState.orderAssignmentRequest;
+      case 'enRoutePickup':
+        return DriverState.enRoutePickup;
+      case 'orderReadyForPickup':
+        return DriverState.orderReadyForPickup;
+      case 'enRouteDelivery':
+        return DriverState.enRouteDelivery;
+      default:
+        return DriverState.available;
     }
   }
 
   /// Set driver to available state
   void setAvailable() {
     _setDriverState(DriverState.available);
+    _currentOrderId = null;
+    _prefs.setOrderReadyForPickup(false);
     
     // Start location updates with available interval
     if (_state == WebSocketState.connected) {
@@ -469,6 +590,50 @@ class WsService {
     }
     
     print('Driver set to available');
+  }
+
+  /// Restore driver state from persistent storage
+  Future<void> restoreDriverState(DriverState state, String orderId) async {
+    print('Restoring driver state to: $state for order: $orderId');
+    
+    // Set the driver state
+    _setDriverState(state);
+    _currentOrderId = orderId;
+    
+    // If we're in an active order state, ensure we connect and start location tracking
+    if (state == DriverState.enRoutePickup || 
+        state == DriverState.orderReadyForPickup ||
+        state == DriverState.enRouteDelivery) {
+      // Force connection for active orders
+      _internalConnect();
+      
+      // Start location updates with the appropriate interval
+      if (_state == WebSocketState.connected) {
+        _startLocationUpdates();
+      }
+      
+      print('Restored active order state: $state');
+    } else if (state == DriverState.available) {
+      // For available state, try to connect but don't force it
+      if (_state == WebSocketState.disconnected) {
+        connect();
+      }
+    }
+  }
+
+  /// Mark order as picked up (transition from orderReadyForPickup to enRouteDelivery)
+  void markOrderAsPickedUp() {
+    if (_driverState == DriverState.orderReadyForPickup) {
+      _setDriverState(DriverState.enRouteDelivery);
+      sendOrderPickedUpConfirmation(_currentOrderId!);
+      print('Order marked as picked up, transitioning to enRouteDelivery');
+    } else if (_driverState == DriverState.enRoutePickup) {
+      print('Cannot mark order as picked up - order not ready yet');
+      throw Exception('Order is not ready for pickup yet');
+    } else {
+      print('Cannot mark order as picked up - invalid state: $_driverState');
+      throw Exception('Invalid state for pickup: $_driverState');
+    }
   }
 
   /// Clean up resources
@@ -500,6 +665,7 @@ class WsService {
     _stateController.close();
     _errorController.close();
     _orderController.close();
+    _driverStateController.close();
   }
 
   /// Force disconnect - used for app shutdown or emergencies
@@ -507,7 +673,6 @@ class WsService {
   void forceDisconnect() {
     _setDriverState(DriverState.offline);
     _currentOrderId = null;
-    _driverId = null;
     _setState(WebSocketState.disconnected);
     _cleanup();
   }

@@ -5,6 +5,7 @@ enum SnackBarType {
   success,
   error,
   info,
+  warning,
 }
 // snackbar utility function
 void showSnackbar(BuildContext context, String message, SnackBarType type,{Duration duration = const Duration(seconds: 3)}) {
@@ -24,6 +25,11 @@ void showSnackbar(BuildContext context, String message, SnackBarType type,{Durat
       backgroundColor = Colors.blue;
       icon = Icons.info;
       break;
+    case SnackBarType.warning:
+      backgroundColor = Colors.orange;
+      icon = Icons.warning;
+      break;
+
   }
 
   final snackBar = SnackBar(
@@ -55,10 +61,10 @@ void showSnackbar(BuildContext context, String message, SnackBarType type,{Durat
 }
 
 
-void saveOrder(Map<String, dynamic> OrderDetails){
-  final _prefs = SharedPreferencesService();
+// void saveOrder(Map<String, dynamic> OrderDetails){
+//   final _prefs = SharedPreferencesService();
   
-  // save accepted order for persistance over the course of the delivery
-  _prefs.setString(key, value);
+//   // save accepted order for persistance over the course of the delivery
+//   _prefs.setString(key, value);
   
-}
+// }

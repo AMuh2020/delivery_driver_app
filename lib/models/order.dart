@@ -24,9 +24,9 @@ class Order {
     this.specialInstructions,
   });
 
-  factory Order.fromMap(Map<String, dynamic> map) {
+  factory Order.fromJson(Map<String, dynamic> map) {
     return Order(
-      id: map['id'].toString(),
+      id: map['order_id'].toString(),
       restaurantName: map['restaurant_name'] ?? 'Unknown Restaurant',
       customerName: map['customer_name'] ?? 'Unknown Customer',
       pickupAddress: map['pickup_address'] ?? '',
@@ -55,7 +55,7 @@ class HistoryOrder extends Order {
     required super.restaurantName,
     required super.customerName,
     required super.pickupAddress,
-    required super.deliveryAddress,
+    super.deliveryAddress = '', // Driver does not need this
     // required super.orderValue,
     required super.deliveryFee,
     required super.orderTime,
@@ -70,13 +70,13 @@ class HistoryOrder extends Order {
     this.customerFeedback,
   });
 
-  factory HistoryOrder.fromMap(Map<String, dynamic> map) {
+  factory HistoryOrder.fromJson(Map<String, dynamic> map) {
     return HistoryOrder(
       id: map['id'].toString(),
       restaurantName: map['restaurant_name'] ?? 'Unknown Restaurant',
       customerName: map['customer_name'] ?? 'Unknown Customer',
       pickupAddress: map['pickup_address'] ?? '',
-      deliveryAddress: map['delivery_address'] ?? '',
+      // deliveryAddress: map['delivery_address'] ?? '',
       // orderValue: double.tryParse(map['order_value'].toString()) ?? 0.0,
       deliveryFee: double.tryParse(map['delivery_fee'].toString()) ?? 0.0,
       orderTime: map['order_time'] != null ? DateTime.parse(map['order_time']) : DateTime.now(),
