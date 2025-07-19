@@ -65,6 +65,41 @@ class OrderHandler {
     }
   }
 
+  /// Handle order cancellation from WebSocket
+  void handleOrderCancellation(Map<String, dynamic> data) {
+    try {
+      final orderId = data['order_id'];
+      final reason = data['reason'] ?? 'Order was cancelled';
+      
+      print('Order $orderId cancelled: $reason');
+      
+      // Send acknowledgment to server
+      wsService.sendOrderCancellationAck(orderId);
+      
+      // Clear current order if it matches the cancelled order
+      if (_currentOrder != null && _currentOrder!.id == orderId) {
+        _currentOrder = null;
+        _orderTimer?.cancel();
+        _isProcessingOrder = false;
+        
+        // Show cancellation notification to driver
+        if (context.mounted) {
+          general_utils.showSnackbar(
+            context,
+            'Order cancelled: $reason',
+            general_utils.SnackBarType.warning,
+          );
+        }
+      }
+      
+      // Remove from pending orders if present
+      _pendingOrders.removeWhere((order) => order.id == orderId);
+      
+    } catch (e) {
+      print('Error handling order cancellation in OrderHandler: $e');
+    }
+  }
+
   /// Store order details in SharedPreferences
   Future<void> _storeOrderDetails(Order order) async {
     final orderDetails = {

@@ -50,7 +50,7 @@ class WsService {
   Timer? _locationTimer;
   
   // Configuration
-  final String _wsUrl = 'wss://${globals.host}/ws/driver/';
+  final String _wsUrl = 'ws://${globals.host}:8000/ws/driver/';
   final Duration _reconnectDelay = const Duration(seconds: 5);
   final Duration _availableLocationUpdateInterval = const Duration(seconds: 40);    // When available
   final Duration _enRoutePickupLocationUpdateInterval = const Duration(seconds: 15); // En route to pickup
@@ -101,6 +101,7 @@ class WsService {
   /// Will try to connect once, if it fails it stops
   /// During active order, connection is managed automatically
   void connect() {
+    print('WebSocket URL: $_wsUrl');
     if (_driverState == DriverState.enRoutePickup || 
         _driverState == DriverState.orderReadyForPickup ||
         _driverState == DriverState.enRouteDelivery) {
@@ -251,8 +252,42 @@ class WsService {
           break;
           
         case 'order_status_update':
-          print('Order delivery update received');
-          // _orderController.add(messageData);
+          print('Order status update received: ${messageData['status']}');
+          final status = messageData['status'];
+          final orderId = messageData['order_id'];
+          
+          // Handle different status updates
+          switch (status) {
+            case 'cancelled':
+              print('Order $orderId was cancelled');
+              _handleOrderCancellation(messageData);
+              break;
+            case 'ready':
+              print('Order $orderId is ready for pickup');
+              _setDriverState(DriverState.orderReadyForPickup);
+              _prefs.setOrderReadyForPickup(true);
+              _orderController.add({
+                'type': 'order_ready_for_pickup',
+                'order_id': orderId,
+                'status': status,
+              });
+              break;
+            case 'delivered':
+              print('Order $orderId was delivered');
+              _setDriverState(DriverState.orderDelivered);
+              _currentOrderId = null;
+              _prefs.clearOrderDetails();
+              break;
+            default:
+              print('Order status update: $status for order $orderId');
+              // Forward other status updates to order handler
+              _orderController.add({
+                'type': 'order_status_update',
+                'order_id': orderId,
+                'status': status,
+                'details': messageData,
+              });
+          }
           break;
           
         case 'current_order_status':
@@ -495,6 +530,56 @@ class WsService {
     };
     _sendMessage(message);
     print('Order delivered confirmation sent: $orderId');
+  }
+
+  /// Send acknowledgment of order cancellation
+  void sendOrderCancellationAck(String orderId) {
+    final message = {
+      'type': 'order_cancellation_acknowledged',
+      'order_id': orderId,
+    };
+    _sendMessage(message);
+    print('Order cancellation acknowledged: $orderId');
+  }
+
+  /// Handle order cancellation from server
+  void _handleOrderCancellation(Map<String, dynamic> data) {
+    try {
+      final orderId = data['order_id'];
+      final reason = data['reason'] ?? 'Order was cancelled';
+      
+      print('Order $orderId cancelled: $reason');
+      
+      // Reset driver state to available
+      _setDriverState(DriverState.available);
+      
+      // Clear current order ID if it matches
+      if (_currentOrderId == orderId) {
+        _currentOrderId = null;
+      }
+      
+      // Clear stored order data
+      _prefs.clearOrderDetails();
+      _prefs.setDriverState('available');
+      
+      // Restart location updates with available interval
+      if (_state == WebSocketState.connected) {
+        _startLocationUpdates();
+      }
+      
+      // Send acknowledgment to server
+      sendOrderCancellationAck(orderId);
+      
+      // Emit cancellation notification through order stream
+      _orderController.add({
+        'type': 'order_cancelled',
+        'order_id': orderId,
+        'reason': reason,
+      });
+      
+    } catch (e) {
+      print('Error handling order cancellation: $e');
+    }
   }
 
   /// Request current order status from server

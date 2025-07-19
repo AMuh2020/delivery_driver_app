@@ -123,6 +123,27 @@ class _HomePageState extends State<HomePage> {
             };
           });
         }
+      } else if (orderData['type'] == 'order_cancelled') {
+        print('Order cancelled: ${orderData['order_id']}');
+        final reason = orderData['reason'] ?? 'Order was cancelled';
+        
+        // Show cancellation notification to driver
+        if (mounted) {
+          general_utils.showSnackbar(
+            context,
+            'Order ${orderData['order_id']} has been cancelled: $reason',
+            general_utils.SnackBarType.warning,
+          );
+        }
+        
+        // Clear current order details and reset UI
+        setState(() {
+          _currentOrderDetails = null;
+          _isOnline = true; // Driver is now available again
+        });
+        
+        // Handle order cancellation in order handler
+        _orderHandler.handleOrderCancellation(orderData);
       } else {
         // Handle new incoming orders
         _orderHandler.handleIncomingOrder(orderData);

@@ -28,6 +28,7 @@ class AuthApiService {
   Future<Map<String, dynamic>> login(String identifier, String password) async {
     final fcmToken = _prefs.getString('fcm_token');
     print('Normal login, sending FCM token: $fcmToken');
+    print('_baseUrl/api/users/sign_in/ $_baseUrl/api/users/sign_in/');
     try {
       final response = await http.post(
         Uri.parse('$_baseUrl/api/users/sign_in/'),
