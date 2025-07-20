@@ -5,8 +5,8 @@ Future<void> setUserDetails(SharedPreferencesService prefs, Map<String, dynamic>
   print('Setting user details: $data');
   await prefs.setString('username', data['username'] ?? '');
   await prefs.setString('auth_token', data['auth_token'] ?? '');
-  await prefs.setInt('user_id', data['user_id'] ?? 0);
-  await prefs.setInt('driver_id', data['driver_id'] ?? 0);
+  await prefs.setString('user_id', data['user_id']?.toString() ?? '');
+  // await prefs.setString('driver_id', data['driver_id']?.toString() ?? '');
   await prefs.setString('phone_number', data['phone_number'] ?? '');
   await prefs.setString('email', data['email'] ?? '');
 }
@@ -15,7 +15,7 @@ Future<void> clearUserDetails(SharedPreferencesService prefs) async {
   await prefs.remove('username');
   await prefs.remove('auth_token');
   await prefs.remove('user_id');
-  await prefs.remove('driver_id');
+  // await prefs.remove('driver_id');
   await prefs.remove('phone_number');
   await prefs.remove('email');
 }
