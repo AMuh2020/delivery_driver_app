@@ -4,14 +4,14 @@ import 'package:delivery_driver_app/services/ws_service.dart';
 
 class ActiveOrderCard extends StatelessWidget {
   final Order order;
-  final DriverState driverState;
+  final AssignmentPhase? assignmentPhase;
   final VoidCallback onCompleteDelivery;
   final VoidCallback? onMarkPickedUp;
   
   const ActiveOrderCard({
     super.key,
     required this.order,
-    required this.driverState,
+    required this.assignmentPhase,
     required this.onCompleteDelivery,
     this.onMarkPickedUp,
   });
@@ -32,9 +32,9 @@ class ActiveOrderCard extends StatelessWidget {
           Row(
             children: [
               Icon(
-                driverState == DriverState.enRoutePickup 
+                assignmentPhase == AssignmentPhase.enRoutePickup 
                     ? Icons.restaurant 
-                    : driverState == DriverState.orderReadyForPickup
+                    : assignmentPhase == AssignmentPhase.readyForPickup
                         ? Icons.restaurant_menu
                         : Icons.local_shipping,
                 color: Colors.blue,
@@ -42,7 +42,7 @@ class ActiveOrderCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                _getStatusText(driverState),
+                _getStatusText(assignmentPhase),
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   color: Colors.blue,
                   fontWeight: FontWeight.bold,
@@ -52,11 +52,11 @@ class ActiveOrderCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: _getStatusColor(driverState),
+                  color: _getStatusColor(assignmentPhase),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  _getStatusLabel(driverState),
+                  _getStatusLabel(assignmentPhase),
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 12,
@@ -84,7 +84,7 @@ class ActiveOrderCard extends StatelessWidget {
           // Action buttons
           Row(
             children: [
-              if (driverState == DriverState.enRoutePickup)
+              if (assignmentPhase == AssignmentPhase.enRoutePickup)
                 Expanded(
                   child: ElevatedButton.icon(
                     onPressed: null, // Disabled until order is ready
@@ -98,7 +98,7 @@ class ActiveOrderCard extends StatelessWidget {
                   ),
                 ),
               
-              if (driverState == DriverState.orderReadyForPickup)
+              if (assignmentPhase == AssignmentPhase.readyForPickup)
                 Expanded(
                   child: ElevatedButton.icon(
                     onPressed: onMarkPickedUp,
@@ -112,7 +112,7 @@ class ActiveOrderCard extends StatelessWidget {
                   ),
                 ),
               
-              if (driverState == DriverState.enRouteDelivery)
+              if (assignmentPhase == AssignmentPhase.enRouteDelivery)
                 Expanded(
                   child: ElevatedButton.icon(
                     onPressed: onCompleteDelivery,
@@ -163,42 +163,51 @@ class ActiveOrderCard extends StatelessWidget {
     );
   }
 
-  String _getStatusText(DriverState state) {
-    switch (state) {
-      case DriverState.enRoutePickup:
+  String _getStatusText(AssignmentPhase? phase) {
+    if (phase == null) return 'Active Order';
+    switch (phase) {
+      case AssignmentPhase.assigned:
+        return 'Order Assigned';
+      case AssignmentPhase.enRoutePickup:
         return 'En Route to Pickup';
-      case DriverState.orderReadyForPickup:
+      case AssignmentPhase.readyForPickup:
         return 'Order Ready for Pickup';
-      case DriverState.enRouteDelivery:
+      case AssignmentPhase.enRouteDelivery:
         return 'En Route to Delivery';
-      default:
-        return 'Active Order';
+      case AssignmentPhase.delivered:
+        return 'Delivered';
     }
   }
 
-  String _getStatusLabel(DriverState state) {
-    switch (state) {
-      case DriverState.enRoutePickup:
+  String _getStatusLabel(AssignmentPhase? phase) {
+    if (phase == null) return 'ACTIVE';
+    switch (phase) {
+      case AssignmentPhase.assigned:
+        return 'ASSIGNED';
+      case AssignmentPhase.enRoutePickup:
         return 'PICKUP';
-      case DriverState.orderReadyForPickup:
+      case AssignmentPhase.readyForPickup:
         return 'READY';
-      case DriverState.enRouteDelivery:
+      case AssignmentPhase.enRouteDelivery:
         return 'DELIVERY';
-      default:
-        return 'ACTIVE';
+      case AssignmentPhase.delivered:
+        return 'DELIVERED';
     }
   }
 
-  Color _getStatusColor(DriverState state) {
-    switch (state) {
-      case DriverState.enRoutePickup:
+  Color _getStatusColor(AssignmentPhase? phase) {
+    if (phase == null) return Colors.blue;
+    switch (phase) {
+      case AssignmentPhase.assigned:
+        return Colors.blue;
+      case AssignmentPhase.enRoutePickup:
         return Colors.orange;
-      case DriverState.orderReadyForPickup:
+      case AssignmentPhase.readyForPickup:
         return Colors.blue;
-      case DriverState.enRouteDelivery:
+      case AssignmentPhase.enRouteDelivery:
         return Colors.green;
-      default:
-        return Colors.blue;
+      case AssignmentPhase.delivered:
+        return Colors.grey;
     }
   }
 }

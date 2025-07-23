@@ -3,7 +3,7 @@ import 'package:delivery_driver_app/components/waiting_for_order.dart';
 import 'package:delivery_driver_app/components/driver_header.dart';
 import 'package:delivery_driver_app/components/online_toggle.dart';
 import 'package:delivery_driver_app/components/current_delivery_section.dart';
-import 'package:delivery_driver_app/components/active_order_card.dart';
+import 'package:delivery_driver_app/components/active_order_card.dart'; // Updated for new AssignmentPhase enum
 import 'package:delivery_driver_app/components/completion_code_dialog.dart';
 import 'package:delivery_driver_app/components/debug_section.dart';
 import 'package:delivery_driver_app/models/order.dart';
@@ -11,7 +11,6 @@ import 'package:delivery_driver_app/services/shared_preferences_service.dart';
 import 'package:delivery_driver_app/services/ws_service.dart';
 import 'package:delivery_driver_app/services/fcm_message_service.dart';
 import 'package:delivery_driver_app/services/order_handler.dart';
-import 'package:delivery_driver_app/services/order_state_manager.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'dart:async';
@@ -31,7 +30,6 @@ class _HomePageState extends State<HomePage> {
   final _prefs = SharedPreferencesService();
   final _fcmService = FcmMessageService();
   late final OrderHandler _orderHandler;
-  late final OrderStateManager _orderStateManager;
   
   bool _isOnline = false;
   bool _isLocationTracking = false;
@@ -45,7 +43,7 @@ class _HomePageState extends State<HomePage> {
   StreamSubscription? _wsStateSubscription;
   StreamSubscription? _wsErrorSubscription;
   StreamSubscription? _wsOrderSubscription;
-  StreamSubscription? _wsDriverStateSubscription;
+  StreamSubscription? _wsDriverStatusSubscription;
 
   @override
   void initState() {
@@ -60,20 +58,13 @@ class _HomePageState extends State<HomePage> {
       onLocationTrackingStart: _startLocationTracking,
     );
     
-    // Initialize order state manager
-    _orderStateManager = OrderStateManager(
-      prefs: _prefs,
-      wsService: _wsService,
-    );
-    
     // Initialize online status based on current WebSocket state
     _isOnline = _wsService.isConnected;
     _isWebSocketConnected = _wsService.isConnected;
     _currentWebSocketState = _wsService.currentState;
-    _isLocationTracking = _wsService.driverState == DriverState.enRoutePickup || 
-                         _wsService.driverState == DriverState.orderReadyForPickup ||
-                         _wsService.driverState == DriverState.enRouteDelivery;
     
+    // Check if driver is on assignment (replaces old driver state checks)
+    _isLocationTracking = _wsService.isOnAssignment;
     
     _initializeServices();
   }
@@ -85,7 +76,7 @@ class _HomePageState extends State<HomePage> {
     _wsStateSubscription?.cancel();
     _wsErrorSubscription?.cancel();
     _wsOrderSubscription?.cancel();
-    _wsDriverStateSubscription?.cancel();
+    _wsDriverStatusSubscription?.cancel();
     // DO NOT call _wsService.forceDisconnect() here - let the parent handle it
     super.dispose();
   }
@@ -99,54 +90,29 @@ class _HomePageState extends State<HomePage> {
       _handleFCMMessage(message);
     });
 
-    // Listen for WebSocket orders
-    _wsOrderSubscription = _wsService.orderStream.listen((orderData) {
-      if (orderData['type'] == 'restore_order') {
-        print('Restoring current order from WebSocket...');
-        print('Order data: $orderData');
-        // Handle order restoration
-        _orderHandler.handleCurrentOrderStatus(orderData);
+    // Listen for WebSocket order assignment requests (replaces old orderStream)
+    _wsOrderSubscription = _wsService.orderAssignmentStream.listen((assignmentData) {
+      print('[HOME_PAGE] Order assignment request received: $assignmentData');
+      
+      // Convert assignment request to old Order format for compatibility
+      try {
+        final orderData = {
+          'order_id': assignmentData['orderId'],
+          'restaurant_name': assignmentData['vendorAddress'] ?? 'Restaurant',
+          'pickup_address': assignmentData['vendorAddress'],
+          'dropoff_address': assignmentData['customerAddress'],
+          'delivery_fee': assignmentData['payout']?.toString() ?? '0',
+          'customer_name': 'Customer',
+          'special_instructions': assignmentData['orderDetails']?.toString() ?? '',
+          'order_time': DateTime.now().toIso8601String(),
+        };
         
-        // Update current order details for UI
-        final orderDetails = orderData['order_details'];
-        if (orderDetails != null) {
-          setState(() {
-            _currentOrderDetails = {
-              'order_id': orderDetails['order_id'],
-              'restaurant_name': orderDetails['restaurant_name'],
-              'pickup_address': orderDetails['pickup_address'],
-              'dropoff_address': orderDetails['dropoff_address'],
-              'delivery_fee': orderDetails['delivery_fee'].toString(),
-              'customer_name': orderDetails['customer_name'],
-              'special_instructions': orderDetails['special_instructions'],
-              'order_time': orderDetails['order_time'],
-            };
-          });
-        }
-      } else if (orderData['type'] == 'order_cancelled') {
-        print('Order cancelled: ${orderData['order_id']}');
-        final reason = orderData['reason'] ?? 'Order was cancelled';
+        // Create Order object and show dialog
+        final order = Order.fromJson(orderData);
+        _orderHandler.showOrderNotification(order);
         
-        // Show cancellation notification to driver
-        if (mounted) {
-          general_utils.showSnackbar(
-            context,
-            'Order ${orderData['order_id']} has been cancelled: $reason',
-            general_utils.SnackBarType.warning,
-          );
-        }
-        
-        // Clear current order details and reset UI
-        setState(() {
-          _currentOrderDetails = null;
-          _isOnline = true; // Driver is now available again
-        });
-        
-        // Handle order cancellation in order handler
-        _orderHandler.handleOrderCancellation(orderData);
-      } else {
-        // Handle new incoming orders
-        _orderHandler.handleIncomingOrder(orderData);
+      } catch (e) {
+        print('[HOME_PAGE] Error processing assignment request: $e');
       }
     });
 
@@ -195,26 +161,22 @@ class _HomePageState extends State<HomePage> {
       }
     });
     
-    // Listen for driver state changes
-    _wsDriverStateSubscription = _wsService.driverStateStream.listen((driverState) {
+    // Listen for driver status changes (replaces old driverStateStream)
+    _wsDriverStatusSubscription = _wsService.driverStatusStream.listen((driverStatus) {
       setState(() {
-        // Update location tracking based on driver state
-        _isLocationTracking = driverState == DriverState.enRoutePickup || 
-                             driverState == DriverState.orderReadyForPickup ||
-                             driverState == DriverState.enRouteDelivery;
+        // Update location tracking based on driver status and assignment
+        _isLocationTracking = _wsService.isOnAssignment;
       });
       
-      // Show notifications for state changes
-      if (driverState == DriverState.enRoutePickup || 
-          driverState == DriverState.orderReadyForPickup ||
-          driverState == DriverState.enRouteDelivery) {
+      // Show notifications for status changes
+      if (_wsService.isOnAssignment) {
         _showDeliveryStartedNotification();
-      } else if (driverState == DriverState.available) {
+      } else if (driverStatus == DriverStatus.available) {
         _showDeliveryEndedNotification();
       }
       
       // Show specific notification when order becomes ready
-      if (driverState == DriverState.orderReadyForPickup) {
+      if (_wsService.currentAssignment?.phase == AssignmentPhase.readyForPickup) {
         if (mounted) {
           general_utils.showSnackbar(
             context,
@@ -257,8 +219,8 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _toggleOnlineStatus() async {
-    // Prevent disconnecting during active delivery
-    if (_isOnline && _wsService.isInActiveOrder) {
+    // Prevent disconnecting during active delivery (use new assignment check)
+    if (_isOnline && _wsService.isOnAssignment) {
       if (mounted) {
         general_utils.showSnackbar(
           context,
@@ -288,10 +250,8 @@ class _HomePageState extends State<HomePage> {
         // Give it a moment to connect, then check if it failed
         // await Future.delayed(const Duration(milliseconds: 500));
         
-        // If connected, set driver to available
-        if (_wsService.isConnected) {
-          _wsService.setAvailable();
-        }
+        // Driver status is now managed automatically by the server
+        // No need to manually set available status
         
       } catch (e) {
         // Connection failed immediately
@@ -367,59 +327,57 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _restoreOrderState() async {
-    print('Restoring order state..., wsService: ${_wsService.isConnected}');
+    print('[HOME_PAGE] Starting order state restoration...');
     try {
-      // Request current order status from WebSocket if connected
-      if (_wsService.isConnected) {
-        await _orderHandler.restoreCurrentOrder();
-      } else {
-        // If not connected, fall back to SharedPreferences for now
-        final orderStateInfo = await _orderStateManager.restoreOrderStateFromPrefs();
-        if (orderStateInfo != null) {
-          setState(() {
-            _currentOrderDetails = orderStateInfo.orderDetails;
-            _isLocationTracking = orderStateInfo.driverState == DriverState.enRoutePickup || 
-                                 orderStateInfo.driverState == DriverState.orderReadyForPickup ||
-                                 orderStateInfo.driverState == DriverState.enRouteDelivery;
-            _isOnline = true; // If we have an active order, we should be online
-          });
-          
-          print('Order state restored from SharedPreferences: ${orderStateInfo.driverState} for order ${orderStateInfo.orderId}');
-          
-          // Show a notification that we've restored the order
-          if (mounted) {
-            String stateText;
-            switch (orderStateInfo.driverState) {
-              case DriverState.enRoutePickup:
-                stateText = 'pickup';
-                break;
-              case DriverState.orderReadyForPickup:
-                stateText = 'ready for pickup';
-                break;
-              case DriverState.enRouteDelivery:
-                stateText = 'delivery';
-                break;
-              default:
-                stateText = 'active';
-            }
-            
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Restored $stateText order (${orderStateInfo.elapsedTime})'),
-                backgroundColor: Colors.blue,
-                duration: const Duration(seconds: 3),
-              ),
-            );
-          }
-        } else {
-          // No ongoing order, just load any stored details
-          _loadCurrentOrderDetails();
+      // State restoration is now handled automatically by the WebSocket service
+      // The server will send DRIVER_STATE_RESTORE message upon connection
+      print('[HOME_PAGE] Order state restoration handled by WebSocket service');
+      
+      // Update UI based on current assignment if any
+      final currentAssignment = _wsService.currentAssignment;
+      if (currentAssignment != null) {
+        setState(() {
+          _isLocationTracking = true;
+          _isOnline = true;
+        });
+        
+        print('[HOME_PAGE] Current assignment restored: ${currentAssignment.orderId}');
+        
+        // Show notification about restored assignment
+        if (mounted) {
+          String phaseText = _getPhaseDisplayText(currentAssignment.phase);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Resumed $phaseText for order #${currentAssignment.orderId}'),
+              backgroundColor: Colors.blue,
+              duration: const Duration(seconds: 3),
+            ),
+          );
         }
+      } else {
+        // No ongoing assignment, just load any stored details for compatibility
+        _loadCurrentOrderDetails();
       }
     } catch (e) {
-      print('Error restoring order state: $e');
+      print('[HOME_PAGE] Error during state restoration: $e');
       // Fallback to loading order details
       _loadCurrentOrderDetails();
+    }
+  }
+
+  /// Helper method to get display text for assignment phases
+  String _getPhaseDisplayText(AssignmentPhase phase) {
+    switch (phase) {
+      case AssignmentPhase.assigned:
+        return 'assigned order';
+      case AssignmentPhase.enRoutePickup:
+        return 'pickup phase';
+      case AssignmentPhase.readyForPickup:
+        return 'ready for pickup';
+      case AssignmentPhase.enRouteDelivery:
+        return 'delivery phase';
+      case AssignmentPhase.delivered:
+        return 'delivered order';
     }
   }
 
@@ -440,23 +398,25 @@ class _HomePageState extends State<HomePage> {
     // _stopLocationTracking();
   }
 
+  // Method now updated to work with new WebSocket service and AssignmentPhase
   void _markOrderAsPickedUp() async {
     try {
-      // Update the WebSocket service state
-      _wsService.markOrderAsPickedUp();
+      // Use new WebSocket service method for pickup confirmation
+      final currentAssignment = _wsService.currentAssignment;
+      if (currentAssignment != null) {
+        await _wsService.confirmOrderPickup(currentAssignment.orderId);
+      }
       
-      // Update the stored state
-      await _orderStateManager.markAsPickedUp();
       setState(() {
-        
+        // UI will be updated automatically via assignment stream
       });
+      
       // Show confirmation
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Order marked as picked up! Now en route to delivery.'),
-            backgroundColor: Colors.orange,
-            duration: Duration(seconds: 2),
+            backgroundColor: Colors.green,
           ),
         );
       }
@@ -465,11 +425,8 @@ class _HomePageState extends State<HomePage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(e.toString().contains('not ready') 
-                ? 'Order is not ready for pickup yet' 
-                : 'Error updating order status'),
+            content: Text('Failed to mark order as picked up: $e'),
             backgroundColor: Colors.red,
-            duration: const Duration(seconds: 3),
           ),
         );
       }
@@ -505,11 +462,11 @@ class _HomePageState extends State<HomePage> {
               ),
               const SizedBox(height: 20),
               
-              // Current delivery section
-              if (_isOnline && _isLocationTracking && _currentOrderDetails != null)
+              // Current delivery section - Now using new AssignmentPhase enum
+              if (_isOnline && _isLocationTracking && _currentOrderDetails != null && _wsService.currentAssignment != null)
                 ActiveOrderCard(
                   order: Order.fromJson(_currentOrderDetails!),
-                  driverState: _wsService.driverState,
+                  assignmentPhase: _wsService.currentAssignment!.phase,
                   onCompleteDelivery: _showCompletionCodeDialog,
                   onMarkPickedUp: _markOrderAsPickedUp,
                 ),

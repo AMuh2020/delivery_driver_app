@@ -6,16 +6,21 @@ import 'package:delivery_driver_app/services/shared_preferences_service.dart';
 import 'package:delivery_driver_app/components/order_dialog.dart';
 import 'package:delivery_driver_app/utils/general_utils.dart' as general_utils;
 
+/// Updated OrderHandler to work with the new WebSocket service
+/// 
+/// This class handles order-related operations and adapts between the old Order model
+/// and the new WebSocket communication system. It will be gradually updated to fully
+/// use the new assignment-based system.
 class OrderHandler {
   final BuildContext context;
-  final WsService wsService;
+  final WsService wsService; // Now uses the new WsService
   final SharedPreferencesService prefs;
   final VoidCallback onLocationTrackingStart;
   
   Order? _currentOrder;
   List<Order> _pendingOrders = [];
   Timer? _orderTimer;
-  int _orderTimeRemaining = 30;
+  int _orderTimeRemaining = 20; // Updated to match new flow timeout
   bool _isProcessingOrder = false;
   
   OrderHandler({
@@ -25,56 +30,30 @@ class OrderHandler {
     required this.onLocationTrackingStart,
   });
 
-  /// Restore current order from WebSocket if any
+  /// LEGACY METHOD - Will be removed when UI is updated
+  /// The new WebSocket service handles state restoration automatically
   Future<void> restoreCurrentOrder() async {
-    try {
-      // Request current order status from server
-      wsService.requestCurrentOrderStatus();
-      
-      // The response will be handled by the WebSocket service
-      // which will update the driver state accordingly
-    } catch (e) {
-      print('Error restoring current order: $e');
-    }
+    print('[ORDER_HANDLER] Legacy restore method called - state restoration now handled by WebSocket service');
+    // The new service handles restoration automatically on connection
   }
 
-  /// Handle current order status response from WebSocket
+  /// LEGACY METHOD - Will be removed when UI is updated
+  /// Order status handling is now done through assignment streams
   void handleCurrentOrderStatus(Map<String, dynamic> data) {
-    print('order_handler.dart: Handling current order status: $data');
-    try {
-      final ongoingDelivery = data['satus'] == 'preparing' || data['status'] == 'ready' || data['status'] == 'on_the_way';
-      if (ongoingDelivery) {
-        final orderData = data['order_details'];
-        print('order_handler.dart: Restoring current order from WebSocket...');
-        print('order_handler.dart: Order data: $orderData');
-        if (orderData != null) {
-          _currentOrder = Order.fromJson(orderData);
-          print('Restored current order: ${_currentOrder!.id}');
-          
-          // Update SharedPreferences with restored order
-          _storeOrderDetails(_currentOrder!);
-        }
-      } else {
-        print('No ongoing order found, resetting current order.');
-        // No active order, clear any stored order details
-        _currentOrder = null;
-        prefs.clearOrderDetails();
-      }
-    } catch (e) {
-      print('Error handling current order status: $e');
-    }
+    print('[ORDER_HANDLER] Legacy method - order status now handled by assignment stream');
+    // This will be removed as the UI transitions to using assignment streams
   }
 
-  /// Handle order cancellation from WebSocket
+  /// LEGACY METHOD - Will be updated to work with new cancellation system
+  /// Order cancellations are now handled automatically by the WebSocket service
   void handleOrderCancellation(Map<String, dynamic> data) {
+    print('[ORDER_HANDLER] Legacy cancellation handler called');
+    
     try {
       final orderId = data['order_id'];
       final reason = data['reason'] ?? 'Order was cancelled';
       
       print('Order $orderId cancelled: $reason');
-      
-      // Send acknowledgment to server
-      wsService.sendOrderCancellationAck(orderId);
       
       // Clear current order if it matches the cancelled order
       if (_currentOrder != null && _currentOrder!.id == orderId) {
@@ -137,6 +116,8 @@ class OrderHandler {
     }
   }
 
+  /// LEGACY METHOD - Show order notification dialog
+  /// This will eventually be replaced by the new assignment request handling
   void showOrderNotification(Order order) {
     if (_currentOrder != null) {
       // If there's already an order being displayed, add to pending list
@@ -145,7 +126,7 @@ class OrderHandler {
     }
 
     _currentOrder = order;
-    _orderTimeRemaining = 30;
+    _orderTimeRemaining = 20; // Updated to match new flow timeout (20 seconds)
 
     // Show the order alert dialog
     _showOrderDialog(order);
@@ -181,6 +162,8 @@ class OrderHandler {
     );
   }
 
+  /// LEGACY METHOD - Being updated to use new WebSocket service
+  /// This method handles order acceptance and will transition to the new flow
   void acceptOrder() async {
     if (_currentOrder == null || _isProcessingOrder) return;
 
@@ -188,9 +171,9 @@ class OrderHandler {
     _orderTimer?.cancel();
     Navigator.of(context).pop(); // Close the dialog
     
-    print('Accepting order: ${_currentOrder!.id}, $_currentOrder');
+    print('[ORDER_HANDLER] Accepting order: ${_currentOrder!.id}');
     try {
-      // Store order details in SharedPreferences
+      // Store order details in SharedPreferences for legacy compatibility
       final orderDetails = {
         'order_id': _currentOrder!.id,
         'restaurant_name': _currentOrder!.restaurantName,
@@ -204,17 +187,11 @@ class OrderHandler {
       
       await prefs.setJson('current_order_details', orderDetails);
       await prefs.setInt('current_order_id', int.parse(_currentOrder!.id));
-      await prefs.setDriverState('enRoutePickup'); // Store initial state
+      await prefs.setDriverState('onAssignment'); // Updated to use new states
       await prefs.setOrderStartTime(DateTime.now()); // Store start time
       
-      // Send order acceptance through WebSocket
-      wsService.sendOrderAccepted(_currentOrder!.id);
-      
-      // Get driver ID from preferences
-      final driverId = prefs.getInt('driver_id')?.toString();
-      if (driverId != null) {
-        wsService.acceptOrder(_currentOrder!.id, driverId);
-      }
+      // Use new WebSocket service method for order acceptance
+      await wsService.acceptOrder(_currentOrder!.id);
       
       // Start location tracking for the accepted order
       onLocationTrackingStart();
@@ -228,12 +205,11 @@ class OrderHandler {
         );
       }
       
-      // _currentOrder = null;
-      _orderTimeRemaining = 30;
+      _orderTimeRemaining = 20; // Reset to new timeout value
       _isProcessingOrder = false;
       
     } catch (e) {
-      print('Error accepting order: $e');
+      print('[ORDER_HANDLER] Error accepting order: $e');
       if (context.mounted) {
         general_utils.showSnackbar(
           context,
@@ -252,6 +228,8 @@ class OrderHandler {
     }
   }
 
+  /// LEGACY METHOD - Being updated to use new WebSocket service
+  /// This method handles order rejection and will transition to the new flow
   void declineOrder() async {
     if (_currentOrder == null || _isProcessingOrder) return;
 
@@ -260,8 +238,8 @@ class OrderHandler {
     Navigator.of(context).pop(); // Close the dialog
     
     try {
-      // Send order denial through WebSocket
-      wsService.sendOrderDenied(_currentOrder!.id, reason: 'Declined by driver');
+      // Use new WebSocket service method for order rejection
+      await wsService.rejectOrder(_currentOrder!.id, reason: 'Declined by driver');
       
       // Show success message
       if (context.mounted) {
@@ -273,7 +251,7 @@ class OrderHandler {
       }
       
     } catch (e) {
-      print('Error declining order: $e');
+      print('[ORDER_HANDLER] Error declining order: $e');
       if (context.mounted) {
         general_utils.showSnackbar(
           context,
@@ -284,7 +262,7 @@ class OrderHandler {
     }
     
     _currentOrder = null;
-    _orderTimeRemaining = 30;
+    _orderTimeRemaining = 20; // Reset to new timeout value
     _isProcessingOrder = false;
 
     // Show next pending order if any
@@ -294,24 +272,26 @@ class OrderHandler {
     }
   }
 
-  // complete the delivery process
+  /// LEGACY METHOD - Being updated to use new WebSocket service
+  /// This method handles delivery completion and will transition to the new flow
   void sendCompleteDelivery(String code) async {
-    print('In sendCompleteDelivery with code: $code');
-    print('Current order: $_currentOrder, Processing: $_isProcessingOrder');
+    print('[ORDER_HANDLER] Completing delivery with code: $code');
+    print('[ORDER_HANDLER] Current order: $_currentOrder, Processing: $_isProcessingOrder');
     if (_currentOrder == null || _isProcessingOrder) return;
 
     _isProcessingOrder = true;
     
     try {
-      print('Completing delivery for order: ${_currentOrder!.id} with code: $code');
-      // Send delivery completion through WebSocket
-      wsService.sendOrderDeliveredConfirmation(_currentOrder!.id, code);
+      print('[ORDER_HANDLER] Completing delivery for order: ${_currentOrder!.id} with code: $code');
+      
+      // Use new WebSocket service method for delivery completion
+      await wsService.completeDelivery(_currentOrder!.id, code);
       
       // Clear stored order details
       await prefs.clearOrderDetails();
       
     } catch (e) {
-      print('Error completing delivery: $e');
+      print('[ORDER_HANDLER] Error completing delivery: $e');
       if (context.mounted) {
         general_utils.showSnackbar(
           context,
@@ -322,7 +302,7 @@ class OrderHandler {
     }
     
     _currentOrder = null;
-    _orderTimeRemaining = 30;
+    _orderTimeRemaining = 20; // Reset to new timeout value
     _isProcessingOrder = false;
   }
 

@@ -130,11 +130,13 @@ class _LoginOrRegisterState extends State<LoginOrRegister> {
   Future<void> _checkLogin() async {
     try {
       await _authApiService.checkLoginWithToken();
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (context) =>  const MainPage()),
-        (Route<dynamic> route) => false,
-      );
+      if (mounted) {
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (context) =>  const MainPage()),
+          (Route<dynamic> route) => false,
+        );
+      }
       return;
     } on AuthException catch (e) {
       general_utils.showSnackbar(
