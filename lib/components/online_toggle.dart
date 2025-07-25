@@ -44,16 +44,15 @@ class OnlineToggle extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  wsService.isInActiveOrder ? 'Delivery Mode - Location Tracking Active' : 
-                  (isOnline ? (wsService.isReconnecting ? 'Reconnecting...' : 'You are online') : 'You are offline'),
+                  wsService.isOnAssignment ? 'Delivery Mode - Location Tracking Active' : 
+                  (isOnline ? (wsService.currentState == WebSocketState.reconnecting ? 'Reconnecting...' : 'You are online') : 'You are offline'),
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 Text(
-                  wsService.isInActiveOrder ? 'Cannot disconnect during delivery' :
-                  (isOnline ? 
-                    (wsService.isReconnecting ? 'Attempting to reconnect to server' : 'Ready to receive orders') : 
+                  wsService.isOnAssignment ? 'Cannot disconnect during delivery' :
+                  (isOnline ? (wsService.currentState == WebSocketState.reconnecting ? 'Attempting to reconnect to server' : 'Ready to receive orders') : 
                     isWebSocketConnected ? 'Tap to go online' : 'Tap to try connecting'),
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: Colors.grey[600],
@@ -64,7 +63,7 @@ class OnlineToggle extends StatelessWidget {
           ),
           Switch(
             value: isOnline,
-            onChanged: wsService.isInActiveOrder ? null : (value) => onToggle(),
+            onChanged: wsService.isOnAssignment ? null : (value) => onToggle(),
             activeColor: Colors.green,
           ),
         ],

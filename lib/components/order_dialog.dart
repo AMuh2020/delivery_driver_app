@@ -1,21 +1,62 @@
 import 'package:flutter/material.dart';
+import 'dart:async';
 import 'package:delivery_driver_app/models/order.dart';
 
-class OrderDialog extends StatelessWidget {
+class OrderDialog extends StatefulWidget {
   final Order order;
-  final int timeRemaining;
+  final int time;
   final bool isProcessingOrder;
   final VoidCallback onAccept;
   final VoidCallback onDecline;
+  final VoidCallback onTimeout;
   
   const OrderDialog({
     super.key,
     required this.order,
-    required this.timeRemaining,
+    required this.time,
     required this.isProcessingOrder,
     required this.onAccept,
     required this.onDecline,
+    required this.onTimeout,
   });
+
+  @override
+  State<OrderDialog> createState() => _OrderDialogState();
+}
+
+class _OrderDialogState extends State<OrderDialog> {
+  Timer? _timer;
+  int timeRemaining = 0;
+  
+
+  @override
+  void initState() {
+    super.initState();
+    timeRemaining = widget.time;
+    _startTimer();
+  }
+
+  void _startTimer() {
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (mounted) {
+        setState(() {
+          timeRemaining--;
+        });
+
+        if (timeRemaining <= 0) {
+          _timer?.cancel();
+          // Auto-timeout when timer reaches 0
+          widget.onTimeout();
+        }
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,14 +92,14 @@ class OrderDialog extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _buildOrderDetailRow('Restaurant', order.restaurantName),
-            _buildOrderDetailRow('Customer', order.customerName),
-            _buildOrderDetailRow('Pickup', order.pickupAddress),
-            _buildOrderDetailRow('Delivery', order.deliveryAddress),
-            _buildOrderDetailRow('Delivery Fee', '\$${order.deliveryFee.toStringAsFixed(2)}'),
+            _buildOrderDetailRow('Restaurant', widget.order.restaurantName),
+            _buildOrderDetailRow('Customer', widget.order.customerName),
+            _buildOrderDetailRow('Pickup', widget.order.pickupAddress),
+            _buildOrderDetailRow('Delivery', widget.order.deliveryAddress),
+            _buildOrderDetailRow('Delivery Fee', '\$${widget.order.deliveryFee.toStringAsFixed(2)}'),
             
-            if (order.specialInstructions != null)
-              _buildOrderDetailRow('Instructions', order.specialInstructions!),
+            if (widget.order.specialInstructions != null)
+              _buildOrderDetailRow('Instructions', widget.order.specialInstructions!),
           ],
         ),
       ),
@@ -67,8 +108,8 @@ class OrderDialog extends StatelessWidget {
           children: [
             Expanded(
               child: ElevatedButton.icon(
-                onPressed: isProcessingOrder ? null : onDecline,
-                icon: isProcessingOrder 
+                onPressed: widget.isProcessingOrder ? null : widget.onDecline,
+                icon: widget.isProcessingOrder 
                     ? const SizedBox(
                         width: 16,
                         height: 16,
@@ -78,7 +119,7 @@ class OrderDialog extends StatelessWidget {
                         ),
                       )
                     : const Icon(Icons.close),
-                label: Text(isProcessingOrder ? 'Processing...' : 'Decline'),
+                label: Text(widget.isProcessingOrder ? 'Processing...' : 'Decline'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.red,
                   foregroundColor: Colors.white,
@@ -89,8 +130,8 @@ class OrderDialog extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: ElevatedButton.icon(
-                onPressed: isProcessingOrder ? null : onAccept,
-                icon: isProcessingOrder 
+                onPressed: widget.isProcessingOrder ? null : widget.onAccept,
+                icon: widget.isProcessingOrder 
                     ? const SizedBox(
                         width: 16,
                         height: 16,
@@ -100,7 +141,7 @@ class OrderDialog extends StatelessWidget {
                         ),
                       )
                     : const Icon(Icons.check),
-                label: Text(isProcessingOrder ? 'Processing...' : 'Accept'),
+                label: Text(widget.isProcessingOrder ? 'Processing...' : 'Accept'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.green,
                   foregroundColor: Colors.white,

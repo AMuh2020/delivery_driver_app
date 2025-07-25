@@ -5,6 +5,8 @@ import 'package:web_socket_channel/io.dart';
 import 'location_service.dart';
 import 'shared_preferences_service.dart';
 import 'package:delivery_driver_app/globals.dart' as globals;
+import 'package:delivery_driver_app/models/current_assignment.dart';
+import 'package:delivery_driver_app/models/order_assignment_request.dart';
 
 /// WebSocket connection states
 enum WebSocketState {
@@ -20,69 +22,6 @@ enum DriverStatus {
   offline,      // Driver is not available for deliveries
   available,    // Driver is online and ready to receive orders
   onAssignment, // Driver is currently assigned to an order
-}
-
-/// Driver assignment phases (sub-states of ON_ASSIGNMENT)
-enum AssignmentPhase {
-  assigned,         // Order assigned but driver hasn't started pickup
-  enRoutePickup,    // Driver is going to restaurant
-  readyForPickup,   // Restaurant marked order as ready
-  enRouteDelivery,  // Driver picked up order and going to customer
-  delivered,        // Order has been delivered
-}
-
-/// Assignment data structure for current order information
-class CurrentAssignment {
-  final String orderId;
-  final AssignmentPhase phase;
-  final Map<String, dynamic> orderDetails;
-  final Map<String, dynamic> customerDetails;
-  final Map<String, dynamic> restaurantDetails;
-
-  CurrentAssignment({
-    required this.orderId,
-    required this.phase,
-    required this.orderDetails,
-    required this.customerDetails,
-    required this.restaurantDetails,
-  });
-
-  factory CurrentAssignment.fromJson(Map<String, dynamic> json) {
-    return CurrentAssignment(
-      orderId: json['orderId'] ?? '',
-      phase: _parsePhase(json['phase'] ?? 'assigned'),
-      orderDetails: json['orderDetails'] ?? {},
-      customerDetails: json['customerDetails'] ?? {},
-      restaurantDetails: json['restaurantDetails'] ?? {},
-    );
-  }
-
-  static AssignmentPhase _parsePhase(String phaseString) {
-    switch (phaseString.toUpperCase()) {
-      case 'ASSIGNED':
-        return AssignmentPhase.assigned;
-      case 'EN_ROUTE_PICKUP':
-        return AssignmentPhase.enRoutePickup;
-      case 'READY_FOR_PICKUP':
-        return AssignmentPhase.readyForPickup;
-      case 'EN_ROUTE_DELIVERY':
-        return AssignmentPhase.enRouteDelivery;
-      case 'DELIVERED':
-        return AssignmentPhase.delivered;
-      default:
-        return AssignmentPhase.assigned;
-    }
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'orderId': orderId,
-      'phase': phase.name.toUpperCase(),
-      'orderDetails': orderDetails,
-      'customerDetails': customerDetails,
-      'restaurantDetails': restaurantDetails,
-    };
-  }
 }
 
 /// New WebSocket service implementing the overhauled communication flow
@@ -130,7 +69,6 @@ class WsService {
   final Duration _assignedLocationInterval = const Duration(seconds: 10);     // When assigned but not picked up (every 10 seconds)
   final Duration _deliveryLocationInterval = const Duration(seconds: 5);      // During delivery (every 5 seconds)
   final int _maxReconnectAttempts = 5;
-  final int _assignmentTimeoutSeconds = 20; // 20 seconds to accept/reject
   
   // Connection state tracking
   int _reconnectAttempts = 0;
@@ -165,9 +103,9 @@ class WsService {
       StreamController<CurrentAssignment?>.broadcast();
   Stream<CurrentAssignment?> get assignmentStream => _assignmentController.stream;
 
-  final StreamController<Map<String, dynamic>> _orderAssignmentController = 
-      StreamController<Map<String, dynamic>>.broadcast();
-  Stream<Map<String, dynamic>> get orderAssignmentStream => _orderAssignmentController.stream;
+  final StreamController<OrderAssignmentRequest> _orderAssignmentController = 
+      StreamController<OrderAssignmentRequest>.broadcast();
+  Stream<OrderAssignmentRequest> get orderAssignmentStream => _orderAssignmentController.stream;
 
   final StreamController<Map<String, dynamic>> _notificationController = 
       StreamController<Map<String, dynamic>>.broadcast();
@@ -290,8 +228,8 @@ class WsService {
       final payload = messageData['payload'] ?? {};
       
       switch (messageType) {
-        case 'DRIVER_STATE_RESTORE':
-          _handleDriverStateRestore(payload);
+        case 'DRIVER_STATUS_RESTORE':
+          _handleDriverStatusRestore(messageData);
           break;
           
         case 'DRIVER_STATUS_UPDATE':
@@ -302,8 +240,16 @@ class WsService {
           _handleOrderAssignmentRequest(payload);
           break;
           
+        case 'ORDER_ACCEPTED_DETAILS':
+          _handleOrderAcceptedDetails(payload);
+          break;
+          
         case 'ORDER_READY_FOR_PICKUP':
           _handleOrderReadyForPickup(payload);
+          break;
+          
+        case 'PONG':
+          _handlePong(messageData);
           break;
           
         case 'ACK_SUCCESS':
@@ -328,19 +274,20 @@ class WsService {
     }
   }
 
-  /// PHASE 1: Handle driver state restoration from server
-  void _handleDriverStateRestore(Map<String, dynamic> payload) {
-    print('[NEW_WS] Handling driver state restore: $payload');
-    
+  /// PHASE 1: Handle driver status restoration from server
+  void _handleDriverStatusRestore(Map<String, dynamic> messageData) {
+    print('[NEW_WS] Handling driver status restore: $messageData');
+
     try {
-      final String status = payload['status'] ?? 'AVAILABLE';
-      final Map<String, dynamic>? assignmentData = payload['currentAssignment'];
-      
-      if (status == 'ON_ASSIGNMENT' && assignmentData != null) {
+      final String status = messageData['status'] ?? 'AVAILABLE';
+      final Map<String, dynamic>? assignmentData = messageData['payload'];
+
+      if (status == 'ON_ORDER_ASSIGNMENT' && assignmentData != null) {
+        // add phase to assignment data from messageData
+        assignmentData['phase'] = messageData['phase'];
         // Restore ongoing assignment
         _currentAssignment = CurrentAssignment.fromJson(assignmentData);
         _setDriverStatus(DriverStatus.onAssignment);
-        
         // Store assignment in preferences for persistence
         _prefs.setJson('current_assignment', _currentAssignment!.toJson());
         
@@ -384,23 +331,8 @@ class WsService {
           break;
           
         case 'ON_ASSIGNMENT':
-          // This should come with assignment data
-          final String? phase = payload['phase'];
-          if (phase != null && _currentAssignment != null) {
-            // Update current assignment phase
-            _currentAssignment = CurrentAssignment(
-              orderId: _currentAssignment!.orderId,
-              phase: CurrentAssignment._parsePhase(phase),
-              orderDetails: _currentAssignment!.orderDetails,
-              customerDetails: _currentAssignment!.customerDetails,
-              restaurantDetails: _currentAssignment!.restaurantDetails,
-            );
-            
-            _prefs.setJson('current_assignment', _currentAssignment!.toJson());
-            _assignmentController.add(_currentAssignment);
-            _startLocationUpdates(); // Restart with new phase interval
-          }
           _setDriverStatus(DriverStatus.onAssignment);
+          _startLocationUpdates();
           break;
           
         case 'OFFLINE':
@@ -420,17 +352,39 @@ class WsService {
     print('[NEW_WS] Handling order assignment request: $payload');
     
     try {
-      // Start assignment timeout timer
-      _startAssignmentTimeout(payload['orderId']);
+      // Parse order assignment request
+      final orderRequest = OrderAssignmentRequest.fromJson(payload);
       
       // Forward to UI for display
-      _orderAssignmentController.add(payload);
+      _orderAssignmentController.add(orderRequest);
       
-      print('[NEW_WS] Order assignment request forwarded to UI');
+      print('[NEW_WS] Order assignment request forwarded to UI: ${orderRequest.orderId}');
       
     } catch (e) {
       print('[NEW_WS] Error handling assignment request: $e');
       _errorController.add('Failed to handle order assignment: $e');
+    }
+  }
+
+  /// PHASE 2: Handle order accepted details with assignment information
+  void _handleOrderAcceptedDetails(Map<String, dynamic> payload) {
+    print('[NEW_WS] Handling order accepted details: $payload');
+    
+    try {
+      // Create new assignment from server data (server sends complete order data again)
+      _currentAssignment = CurrentAssignment.fromJson(payload);
+      
+      // Store assignment in preferences for persistence
+      _prefs.setJson('current_assignment', _currentAssignment!.toJson());
+      
+      // Notify UI about new assignment
+      _assignmentController.add(_currentAssignment);
+      
+      print('[NEW_WS] Assignment created from ORDER_ACCEPTED_DETAILS: ${_currentAssignment!.orderId}, phase: ${_currentAssignment!.phase}');
+      
+    } catch (e) {
+      print('[NEW_WS] Error handling order accepted details: $e');
+      _errorController.add('Failed to handle order acceptance: $e');
     }
   }
 
@@ -443,12 +397,8 @@ class WsService {
       
       if (_currentAssignment?.orderId == orderId) {
         // Update assignment phase to ready for pickup
-        _currentAssignment = CurrentAssignment(
-          orderId: _currentAssignment!.orderId,
+        _currentAssignment = _currentAssignment!.copyWith(
           phase: AssignmentPhase.readyForPickup,
-          orderDetails: _currentAssignment!.orderDetails,
-          customerDetails: _currentAssignment!.customerDetails,
-          restaurantDetails: _currentAssignment!.restaurantDetails,
         );
         
         _prefs.setJson('current_assignment', _currentAssignment!.toJson());
@@ -517,6 +467,13 @@ class WsService {
     _cleanup();
     
     _errorController.add('Forced offline: $reason');
+  }
+
+  /// Handle pong response to ping
+  void _handlePong(Map<String, dynamic> messageData) {
+    print('[NEW_WS] Received pong response - connection is healthy');
+    // Connection is confirmed working, reset reconnect attempts
+    _reconnectAttempts = 0;
   }
 
   /// PHASE 2: Accept an order assignment
@@ -603,12 +560,8 @@ class WsService {
       
       // Update local assignment phase
       if (_currentAssignment?.orderId == orderId) {
-        _currentAssignment = CurrentAssignment(
-          orderId: _currentAssignment!.orderId,
+        _currentAssignment = _currentAssignment!.copyWith(
           phase: AssignmentPhase.enRouteDelivery,
-          orderDetails: _currentAssignment!.orderDetails,
-          customerDetails: _currentAssignment!.customerDetails,
-          restaurantDetails: _currentAssignment!.restaurantDetails,
         );
         
         _prefs.setJson('current_assignment', _currentAssignment!.toJson());
@@ -659,26 +612,6 @@ class WsService {
       _errorController.add('Failed to complete delivery: $e');
       rethrow;
     }
-  }
-
-  /// Start assignment timeout timer
-  void _startAssignmentTimeout(String orderId) {
-    _assignmentTimeoutTimer?.cancel();
-    _assignmentTimeoutTimer = Timer(Duration(seconds: _assignmentTimeoutSeconds), () {
-      print('[NEW_WS] Assignment timeout for order: $orderId');
-      
-      // Auto-reject the order
-      rejectOrder(orderId, reason: 'Timeout').catchError((e) {
-        print('[NEW_WS] Failed to auto-reject timed out order: $e');
-      });
-      
-      // Notify UI about timeout
-      _notificationController.add({
-        'type': 'ASSIGNMENT_TIMEOUT',
-        'message': 'Order assignment timed out',
-        'orderId': orderId,
-      });
-    });
   }
 
   /// Send location updates based on driver status and assignment phase
@@ -914,16 +847,46 @@ class WsService {
 
   /// Handle app background/foreground
   void onAppBackground() {
-    print('[NEW_WS] App backgrounded - maintaining connection');
-    // WebSocket should remain connected for location updates
+    print('[NEW_WS] App backgrounded - maintaining connection for location updates');
+    // WebSocket should remain connected for location updates during deliveries
+    // Don't do anything special - just let connection continue
   }
 
   void onAppForeground() {
-    print('[NEW_WS] App foregrounded');
-    // Try to reconnect if connection was lost
+    print('[NEW_WS] App foregrounded - checking connection status');
+    
+    // Reset reconnection attempts when coming back to foreground
+    _reconnectAttempts = 0;
+    
+    // Check if we need to reconnect
     if (_state == WebSocketState.disconnected || _state == WebSocketState.failed) {
       print('[NEW_WS] Attempting to reconnect after foreground');
-      connect();
+      if (!_manuallyDisconnected) {
+        connect();
+      }
+    } else if (_state == WebSocketState.reconnecting) {
+      print('[NEW_WS] Already reconnecting - continuing attempts');
+      // Continue reconnecting but reset attempt counter
+      _reconnectAttempts = 0;
+    } else if (_state == WebSocketState.connected) {
+      print('[NEW_WS] Connection is healthy');
+      // Send a ping to verify connection is still working
+      _sendPing();
+    }
+  }
+
+  /// Send ping message to verify connection
+  void _sendPing() {
+    try {
+      final pingMessage = {
+        'messageType': 'PING',
+        'timestamp': DateTime.now().toIso8601String(),
+      };
+      _sendMessage(pingMessage);
+    } catch (e) {
+      print('[NEW_WS] Ping failed - connection may be broken: $e');
+      // If ping fails, trigger reconnection
+      _onConnectionFailed('Ping failed');
     }
   }
 

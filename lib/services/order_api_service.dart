@@ -29,152 +29,152 @@ class OrderApiService {
   }
 
   // Accept an order
-  Future<Map<String, dynamic>> acceptOrder(String orderId) async {
-    try {
-      final response = await http.post(
-        Uri.parse('$_baseUrl/api/orders/$orderId/accept/'),
-        headers: _getAuthHeaders(),
-        body: jsonEncode({
-          'driver_id': _prefs.getInt('driver_id'),
-          'accepted_at': DateTime.now().toIso8601String(),
-        }),
-      );
-      print('Accepting order response: ${response.body}');
-      final responseData = jsonDecode(response.body);
+  // Future<Map<String, dynamic>> acceptOrder(String orderId) async {
+  //   try {
+  //     final response = await http.post(
+  //       Uri.parse('$_baseUrl/api/orders/$orderId/accept/'),
+  //       headers: _getAuthHeaders(),
+  //       body: jsonEncode({
+  //         'driver_id': _prefs.getInt('driver_id'),
+  //         'accepted_at': DateTime.now().toIso8601String(),
+  //       }),
+  //     );
+  //     print('Accepting order response: ${response.body}');
+  //     final responseData = jsonDecode(response.body);
       
-      print('Response data: $responseData');
-      if (response.statusCode == 200) {
-        // Store the accepted order ID for location tracking
-        await _prefs.setInt('current_order_id', int.parse(orderId));
-        return {
-          'success': true,
-          'message': 'Order accepted successfully',
-          'data': responseData,
-        };
-      } else {
-        return {
-          'success': false,
-          'message': responseData['message'] ?? 'Failed to accept order',
-          'error': responseData,
-        };
-      }
-    } catch (e) {
-      print('Error accepting order: $e');
-      return {
-        'success': false,
-        'message': 'Network error occurred',
-        'error': e.toString(),
-      };
-    }
-  }
+  //     print('Response data: $responseData');
+  //     if (response.statusCode == 200) {
+  //       // Store the accepted order ID for location tracking
+  //       await _prefs.setInt('current_order_id', int.parse(orderId));
+  //       return {
+  //         'success': true,
+  //         'message': 'Order accepted successfully',
+  //         'data': responseData,
+  //       };
+  //     } else {
+  //       return {
+  //         'success': false,
+  //         'message': responseData['message'] ?? 'Failed to accept order',
+  //         'error': responseData,
+  //       };
+  //     }
+  //   } catch (e) {
+  //     print('Error accepting order: $e');
+  //     return {
+  //       'success': false,
+  //       'message': 'Network error occurred',
+  //       'error': e.toString(),
+  //     };
+  //   }
+  // }
 
   // Decline an order
-  Future<Map<String, dynamic>> declineOrder(String orderId, {String? reason}) async {
-    try {
-      final response = await http.post(
-        Uri.parse('$_baseUrl/api/orders/$orderId/decline/'),
-        headers: _getAuthHeaders(),
-        body: jsonEncode({
-          'driver_id': _prefs.getInt('driver_id'),
-          'declined_at': DateTime.now().toIso8601String(),
-          'reason': reason ?? 'Driver declined',
-        }),
-      );
+  // Future<Map<String, dynamic>> declineOrder(String orderId, {String? reason}) async {
+  //   try {
+  //     final response = await http.post(
+  //       Uri.parse('$_baseUrl/api/orders/$orderId/decline/'),
+  //       headers: _getAuthHeaders(),
+  //       body: jsonEncode({
+  //         'driver_id': _prefs.getInt('driver_id'),
+  //         'declined_at': DateTime.now().toIso8601String(),
+  //         'reason': reason ?? 'Driver declined',
+  //       }),
+  //     );
 
-      final responseData = jsonDecode(response.body);
+  //     final responseData = jsonDecode(response.body);
       
-      if (response.statusCode == 200) {
-        return {
-          'success': true,
-          'message': 'Order declined successfully',
-          'data': responseData,
-        };
-      } else {
-        return {
-          'success': false,
-          'message': responseData['message'] ?? 'Failed to decline order',
-          'error': responseData,
-        };
-      }
-    } catch (e) {
-      print('Error declining order: $e');
-      return {
-        'success': false,
-        'message': 'Network error occurred',
-        'error': e.toString(),
-      };
-    }
-  }
+  //     if (response.statusCode == 200) {
+  //       return {
+  //         'success': true,
+  //         'message': 'Order declined successfully',
+  //         'data': responseData,
+  //       };
+  //     } else {
+  //       return {
+  //         'success': false,
+  //         'message': responseData['message'] ?? 'Failed to decline order',
+  //         'error': responseData,
+  //       };
+  //     }
+  //   } catch (e) {
+  //     print('Error declining order: $e');
+  //     return {
+  //       'success': false,
+  //       'message': 'Network error occurred',
+  //       'error': e.toString(),
+  //     };
+  //   }
+  // }
 
   // Get order details
-  Future<Map<String, dynamic>> getOrderDetails(String orderId) async {
-    try {
-      final response = await http.get(
-        Uri.parse('$_baseUrl/api/orders/$orderId/'),
-        headers: _getAuthHeaders(),
-      );
+  // Future<Map<String, dynamic>> getOrderDetails(String orderId) async {
+  //   try {
+  //     final response = await http.get(
+  //       Uri.parse('$_baseUrl/api/orders/$orderId/'),
+  //       headers: _getAuthHeaders(),
+  //     );
 
-      final responseData = jsonDecode(response.body);
+  //     final responseData = jsonDecode(response.body);
       
-      if (response.statusCode == 200) {
-        return {
-          'success': true,
-          'data': responseData,
-        };
-      } else {
-        return {
-          'success': false,
-          'message': responseData['message'] ?? 'Failed to get order details',
-          'error': responseData,
-        };
-      }
-    } catch (e) {
-      print('Error getting order details: $e');
-      return {
-        'success': false,
-        'message': 'Network error occurred',
-        'error': e.toString(),
-      };
-    }
-  }
+  //     if (response.statusCode == 200) {
+  //       return {
+  //         'success': true,
+  //         'data': responseData,
+  //       };
+  //     } else {
+  //       return {
+  //         'success': false,
+  //         'message': responseData['message'] ?? 'Failed to get order details',
+  //         'error': responseData,
+  //       };
+  //     }
+  //   } catch (e) {
+  //     print('Error getting order details: $e');
+  //     return {
+  //       'success': false,
+  //       'message': 'Network error occurred',
+  //       'error': e.toString(),
+  //     };
+  //   }
+  // }
 
   // Update order status (picked up, delivered, etc.)
-  Future<Map<String, dynamic>> updateOrderStatus(String orderId, String status) async {
-    try {
-      final response = await http.patch(
-        Uri.parse('$_baseUrl/api/orders/$orderId/status/'),
-        headers: _getAuthHeaders(),
-        body: jsonEncode({
-          'status': status,
-          'driver_id': _prefs.getInt('driver_id'),
-          'updated_at': DateTime.now().toIso8601String(),
-        }),
-      );
+  // Future<Map<String, dynamic>> updateOrderStatus(String orderId, String status) async {
+  //   try {
+  //     final response = await http.patch(
+  //       Uri.parse('$_baseUrl/api/orders/$orderId/status/'),
+  //       headers: _getAuthHeaders(),
+  //       body: jsonEncode({
+  //         'status': status,
+  //         'driver_id': _prefs.getInt('driver_id'),
+  //         'updated_at': DateTime.now().toIso8601String(),
+  //       }),
+  //     );
 
-      final responseData = jsonDecode(response.body);
+  //     final responseData = jsonDecode(response.body);
       
-      if (response.statusCode == 200) {
-        return {
-          'success': true,
-          'message': 'Order status updated successfully',
-          'data': responseData,
-        };
-      } else {
-        return {
-          'success': false,
-          'message': responseData['message'] ?? 'Failed to update order status',
-          'error': responseData,
-        };
-      }
-    } catch (e) {
-      print('Error updating order status: $e');
-      return {
-        'success': false,
-        'message': 'Network error occurred',
-        'error': e.toString(),
-      };
-    }
-  }
+  //     if (response.statusCode == 200) {
+  //       return {
+  //         'success': true,
+  //         'message': 'Order status updated successfully',
+  //         'data': responseData,
+  //       };
+  //     } else {
+  //       return {
+  //         'success': false,
+  //         'message': responseData['message'] ?? 'Failed to update order status',
+  //         'error': responseData,
+  //       };
+  //     }
+  //   } catch (e) {
+  //     print('Error updating order status: $e');
+  //     return {
+  //       'success': false,
+  //       'message': 'Network error occurred',
+  //       'error': e.toString(),
+  //     };
+  //   }
+  // }
 
   // Get driver's order history
   Future<List<HistoryOrder>> getOrderHistory({int page = 1, int limit = 20}) async {

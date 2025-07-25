@@ -2,22 +2,22 @@ import 'package:delivery_driver_app/components/status_card.dart';
 import 'package:delivery_driver_app/components/waiting_for_order.dart';
 import 'package:delivery_driver_app/components/driver_header.dart';
 import 'package:delivery_driver_app/components/online_toggle.dart';
-import 'package:delivery_driver_app/components/current_delivery_section.dart';
-import 'package:delivery_driver_app/components/active_order_card.dart'; // Updated for new AssignmentPhase enum
 import 'package:delivery_driver_app/components/completion_code_dialog.dart';
 import 'package:delivery_driver_app/components/debug_section.dart';
-import 'package:delivery_driver_app/models/order.dart';
-import 'package:delivery_driver_app/services/shared_preferences_service.dart';
 import 'package:delivery_driver_app/services/ws_service.dart';
 import 'package:delivery_driver_app/services/fcm_message_service.dart';
-import 'package:delivery_driver_app/services/order_handler.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:delivery_driver_app/utils/general_utils.dart' as general_utils;
+import 'package:delivery_driver_app/models/order_assignment_request.dart';
+import 'package:delivery_driver_app/models/current_assignment.dart';
+import 'package:delivery_driver_app/models/customer_details.dart';
+import 'package:delivery_driver_app/models/restaurant_details.dart';
+import 'package:delivery_driver_app/models/address_details.dart';
 
 class HomePage extends StatefulWidget {
-  final WsService wsService; // Accept WebSocket service as parameter
+  final WsService wsService;
   
   const HomePage({super.key, required this.wsService});
 
@@ -27,92 +27,82 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   late final WsService _wsService;
-  final _prefs = SharedPreferencesService();
   final _fcmService = FcmMessageService();
-  late final OrderHandler _orderHandler;
   
+  // UI State
   bool _isOnline = false;
   bool _isLocationTracking = false;
   bool _isWebSocketConnected = false;
   WebSocketState _currentWebSocketState = WebSocketState.disconnected;
-  // replace with a more structured order object
-  Map<String, dynamic>? _currentOrderDetails; // Store current order details
-
   
+  // Current order assignment request (temporary - for 30 second timeout)
+  OrderAssignmentRequest? _currentOrderRequest;
+  int _orderRequestTimeRemaining = 30;
+  Timer? _orderRequestTimer;
+  bool _isProcessingOrderRequest = false;
+  
+  // Current active assignment (persistent until delivered)
+  CurrentAssignment? _currentAssignment;
+  
+  // Subscriptions
   StreamSubscription? _fcmSubscription;
   StreamSubscription? _wsStateSubscription;
   StreamSubscription? _wsErrorSubscription;
-  StreamSubscription? _wsOrderSubscription;
+  StreamSubscription? _wsOrderRequestSubscription;
+  StreamSubscription? _wsAssignmentSubscription;
   StreamSubscription? _wsDriverStatusSubscription;
+  StreamSubscription? _wsNotificationSubscription;
 
   @override
   void initState() {
     super.initState();
-    _wsService = widget.wsService; // Use the passed WebSocket service
+    _wsService = widget.wsService;
     
-    // Initialize order handler
-    _orderHandler = OrderHandler(
-      context: context,
-      wsService: _wsService,
-      prefs: _prefs,
-      onLocationTrackingStart: _startLocationTracking,
-    );
-    
-    // Initialize online status based on current WebSocket state
+    // Initialize state from WebSocket service
     _isOnline = _wsService.isConnected;
     _isWebSocketConnected = _wsService.isConnected;
     _currentWebSocketState = _wsService.currentState;
-    
-    // Check if driver is on assignment (replaces old driver state checks)
     _isLocationTracking = _wsService.isOnAssignment;
+    _currentAssignment = _wsService.currentAssignment;
     
     _initializeServices();
   }
 
   @override
   void dispose() {
-    _orderHandler.dispose();
+    _orderRequestTimer?.cancel();
     _fcmSubscription?.cancel();
     _wsStateSubscription?.cancel();
     _wsErrorSubscription?.cancel();
-    _wsOrderSubscription?.cancel();
+    _wsOrderRequestSubscription?.cancel();
+    _wsAssignmentSubscription?.cancel();
     _wsDriverStatusSubscription?.cancel();
-    // DO NOT call _wsService.forceDisconnect() here - let the parent handle it
+    _wsNotificationSubscription?.cancel();
     super.dispose();
   }
 
   Future<void> _initializeServices() async {
-    // Initialize FCM service
-    // await _fcmService.initialize();
-    
     // Listen for FCM messages (for other notifications, not orders)
     _fcmSubscription = _fcmService.messageStream.listen((message) {
       _handleFCMMessage(message);
     });
 
-    // Listen for WebSocket order assignment requests (replaces old orderStream)
-    _wsOrderSubscription = _wsService.orderAssignmentStream.listen((assignmentData) {
-      print('[HOME_PAGE] Order assignment request received: $assignmentData');
+    // Listen for order assignment requests (30-second timeout)
+    _wsOrderRequestSubscription = _wsService.orderAssignmentStream.listen((orderRequest) {
+      print('[NEW_HOME_PAGE] Order assignment request received: ${orderRequest.orderId}');
+      _showOrderRequestDialog(orderRequest);
+    });
+
+    // Listen for current assignment updates (persistent state)
+    _wsAssignmentSubscription = _wsService.assignmentStream.listen((assignment) {
+      print('[NEW_HOME_PAGE] Assignment update: ${assignment?.orderId} - ${assignment?.phase}');
+      setState(() {
+        _currentAssignment = assignment;
+        _isLocationTracking = assignment != null;
+      });
       
-      // Convert assignment request to old Order format for compatibility
-      try {
-        final orderData = {
-          'order_id': assignmentData['orderId'],
-          'restaurant_name': assignmentData['vendorAddress'] ?? 'Restaurant',
-          'pickup_address': assignmentData['vendorAddress'],
-          'dropoff_address': assignmentData['customerAddress'],
-          'delivery_fee': assignmentData['payout']?.toString() ?? '0',
-          'customer_name': 'Customer',
-          'special_instructions': assignmentData['orderDetails']?.toString() ?? '',
-          'order_time': DateTime.now().toIso8601String(),
-        };
-        
-        // Create Order object and show dialog
-        final order = Order.fromJson(orderData);
-        _orderHandler.showOrderNotification(order);
-        
-      } catch (e) {
-        print('[HOME_PAGE] Error processing assignment request: $e');
+      if (assignment != null) {
+        _showAssignmentPhaseUpdate(assignment);
       }
     });
 
@@ -123,29 +113,21 @@ class _HomePageState extends State<HomePage> {
         _isWebSocketConnected = state == WebSocketState.connected;
       });
 
-      // once connected, request current order status
+      // Handle connection state changes
       if (state == WebSocketState.connected) {
-        _restoreOrderState();
-      }
-      
-      // Keep switch on during reconnection attempts
-      if (state == WebSocketState.reconnecting && !_isOnline) {
+        // State restoration is automatic - no need to do anything
+        if (!_isOnline) {
+          setState(() {
+            _isOnline = true;
+          });
+        }
+      } else if (state == WebSocketState.reconnecting && !_isOnline) {
         setState(() {
           _isOnline = true; // Keep switch on during reconnection
         });
-      }
-      
-      // Turn off the online switch only when connection fails completely (not during reconnection)
-      if (state == WebSocketState.failed || state == WebSocketState.disconnected) {
+      } else if (state == WebSocketState.failed || state == WebSocketState.disconnected) {
         setState(() {
           _isOnline = false;
-        });
-      }
-      
-      // Turn the switch back on when successfully connected
-      if (state == WebSocketState.connected && !_isOnline) {
-        setState(() {
-          _isOnline = true;
         });
       }
     });
@@ -155,51 +137,32 @@ class _HomePageState extends State<HomePage> {
       if (mounted) {
         general_utils.showSnackbar(
           context,
-          'WebSocket error: $errorMessage',
+          'Connection error: $errorMessage',
           general_utils.SnackBarType.error,
         );
       }
     });
     
-    // Listen for driver status changes (replaces old driverStateStream)
+    // Listen for driver status changes
     _wsDriverStatusSubscription = _wsService.driverStatusStream.listen((driverStatus) {
       setState(() {
-        // Update location tracking based on driver status and assignment
-        _isLocationTracking = _wsService.isOnAssignment;
+        _isLocationTracking = _wsService.driverStatus != DriverStatus.offline;
       });
-      
-      // Show notifications for status changes
-      if (_wsService.isOnAssignment) {
-        _showDeliveryStartedNotification();
-      } else if (driverStatus == DriverStatus.available) {
-        _showDeliveryEndedNotification();
-      }
-      
-      // Show specific notification when order becomes ready
-      if (_wsService.currentAssignment?.phase == AssignmentPhase.readyForPickup) {
-        if (mounted) {
-          general_utils.showSnackbar(
-            context,
-            'Order is ready for pickup! You can now mark it as picked up.',
-            general_utils.SnackBarType.success,
-          );
-        }
-      }
     });
 
-    // after all subscriptions are set up, restore the order state
-    _restoreOrderState();
+    // Listen for notifications (order ready, etc.)
+    _wsNotificationSubscription = _wsService.notificationStream.listen((notification) {
+      _handleNotification(notification);
+    });
   }
 
   void _handleFCMMessage(RemoteMessage message) {
     try {
-      // Handle non-order FCM messages (notifications, etc.)
       final messageData = message.data;
       final messageType = messageData['type'];
       
       switch (messageType) {
         case 'driver_notification':
-          // Handle driver-specific notifications
           if (mounted) {
             general_utils.showSnackbar(
               context,
@@ -218,8 +181,332 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  void _handleNotification(Map<String, dynamic> notification) {
+    final type = notification['type'];
+    final message = notification['message'] ?? '';
+    
+    if (mounted) {
+      switch (type) {
+        case 'ORDER_READY':
+          general_utils.showSnackbar(
+            context,
+            'Order is ready for pickup! $message',
+            general_utils.SnackBarType.success,
+          );
+          break;
+        case 'ASSIGNMENT_TIMEOUT':
+          general_utils.showSnackbar(
+            context,
+            'Order assignment timed out',
+            general_utils.SnackBarType.warning,
+          );
+          break;
+        default:
+          general_utils.showSnackbar(
+            context,
+            message,
+            general_utils.SnackBarType.info,
+          );
+          break;
+      }
+    }
+  }
+
+  void _showOrderRequestDialog(OrderAssignmentRequest orderRequest) {
+    if (_currentOrderRequest != null) {
+      // Already showing an order request - this shouldn't happen
+      return;
+    }
+
+    setState(() {
+      _currentOrderRequest = orderRequest;
+      _orderRequestTimeRemaining = 30;
+      _isProcessingOrderRequest = false;
+    });
+
+    // Start countdown timer
+    _orderRequestTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      
+      setState(() {
+        _orderRequestTimeRemaining--;
+      });
+
+      if (_orderRequestTimeRemaining <= 0) {
+        _autoRejectOrder();
+        timer.cancel();
+      }
+    });
+
+    // Show dialog
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            title: Column(
+              children: [
+                // Timer countdown
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: _orderRequestTimeRemaining <= 10 ? Colors.red : Colors.orange,
+                    borderRadius: BorderRadius.circular(50),
+                  ),
+                  child: Text(
+                    '$_orderRequestTimeRemaining',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'New Order Available!',
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildOrderDetailRow('Restaurant', orderRequest.restaurantDetails.name),
+                  _buildOrderDetailRow('Restaurant Phone', orderRequest.restaurantDetails.phone),
+                  _buildOrderDetailRow('Pickup Location', orderRequest.restaurantDetails.address.fullAddress),
+                  _buildOrderDetailRow('Customer', orderRequest.customerDetails.name),
+                  _buildOrderDetailRow('Customer Phone', orderRequest.customerDetails.phone),
+                  _buildOrderDetailRow('Delivery Location', orderRequest.customerDetails.address.fullAddress),
+                  _buildOrderDetailRow('Delivery Fee', '\$${orderRequest.deliveryFee}'),
+                  _buildOrderDetailRow('Pickup Time Est.', orderRequest.pickupTimeEstimate),
+                  _buildOrderDetailRow('Delivery Time Est.', orderRequest.deliveryTimeEstimate),
+                ],
+              ),
+            ),
+            actions: [
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: _isProcessingOrderRequest ? null : () => _rejectOrder(orderRequest),
+                      icon: _isProcessingOrderRequest 
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                              ),
+                            )
+                          : const Icon(Icons.close),
+                      label: Text(_isProcessingOrderRequest ? 'Processing...' : 'Decline'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: _isProcessingOrderRequest ? null : () => _acceptOrder(orderRequest),
+                      icon: _isProcessingOrderRequest 
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                              ),
+                            )
+                          : const Icon(Icons.check),
+                      label: Text(_isProcessingOrderRequest ? 'Processing...' : 'Accept'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.green,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildOrderDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 100,
+            child: Text(
+              '$label:',
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                color: Colors.grey,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _acceptOrder(OrderAssignmentRequest orderRequest) async {
+    if (_isProcessingOrderRequest) return;
+
+    setState(() {
+      _isProcessingOrderRequest = true;
+    });
+
+    try {
+      await _wsService.acceptOrder(orderRequest.orderId);
+      
+      // Close dialog and clear request
+      _orderRequestTimer?.cancel();
+      if (mounted) {
+        Navigator.of(context).pop();
+        general_utils.showSnackbar(
+          context,
+          'Order accepted! Starting pickup phase.',
+          general_utils.SnackBarType.success,
+        );
+      }
+      
+    } catch (e) {
+      if (mounted) {
+        general_utils.showSnackbar(
+          context,
+          'Failed to accept order: $e',
+          general_utils.SnackBarType.error,
+        );
+      }
+    } finally {
+      _clearOrderRequest();
+    }
+  }
+
+  void _rejectOrder(OrderAssignmentRequest orderRequest) async {
+    if (_isProcessingOrderRequest) return;
+
+    setState(() {
+      _isProcessingOrderRequest = true;
+    });
+
+    try {
+      await _wsService.rejectOrder(orderRequest.orderId, reason: 'Declined by driver');
+      
+      // Close dialog and clear request
+      _orderRequestTimer?.cancel();
+      if (mounted) {
+        Navigator.of(context).pop();
+        general_utils.showSnackbar(
+          context,
+          'Order declined',
+          general_utils.SnackBarType.info,
+        );
+      }
+      
+    } catch (e) {
+      if (mounted) {
+        general_utils.showSnackbar(
+          context,
+          'Failed to decline order: $e',
+          general_utils.SnackBarType.error,
+        );
+      }
+    } finally {
+      _clearOrderRequest();
+    }
+  }
+
+  void _autoRejectOrder() async {
+    if (_currentOrderRequest == null || _isProcessingOrderRequest) return;
+
+    setState(() {
+      _isProcessingOrderRequest = true;
+    });
+
+    try {
+      await _wsService.rejectOrder(_currentOrderRequest!.orderId, reason: 'Timeout');
+      
+      if (mounted) {
+        Navigator.of(context).pop();
+        general_utils.showSnackbar(
+          context,
+          'Order automatically declined (timeout)',
+          general_utils.SnackBarType.warning,
+        );
+      }
+      
+    } catch (e) {
+      print('Error auto-rejecting order: $e');
+    } finally {
+      _clearOrderRequest();
+    }
+  }
+
+  void _clearOrderRequest() {
+    setState(() {
+      _currentOrderRequest = null;
+      _orderRequestTimeRemaining = 30;
+      _isProcessingOrderRequest = false;
+    });
+    _orderRequestTimer?.cancel();
+  }
+
+  void _showAssignmentPhaseUpdate(CurrentAssignment assignment) {
+    String phaseMessage = _getPhaseDisplayMessage(assignment.phase);
+    
+    if (mounted && phaseMessage.isNotEmpty) {
+      general_utils.showSnackbar(
+        context,
+        phaseMessage,
+        general_utils.SnackBarType.info,
+      );
+    }
+  }
+
+  String _getPhaseDisplayMessage(AssignmentPhase phase) {
+    switch (phase) {
+      case AssignmentPhase.assigned:
+        return 'Order assigned! Navigate to restaurant.';
+      case AssignmentPhase.enRoutePickup:
+        return 'En route to pickup location.';
+      case AssignmentPhase.readyForPickup:
+        return 'Order is ready for pickup!';
+      case AssignmentPhase.enRouteDelivery:
+        return 'Order picked up! En route to delivery.';
+      case AssignmentPhase.delivered:
+        return 'Order delivered successfully!';
+    }
+  }
+
   void _toggleOnlineStatus() async {
-    // Prevent disconnecting during active delivery (use new assignment check)
+    // Prevent disconnecting during active delivery
     if (_isOnline && _wsService.isOnAssignment) {
       if (mounted) {
         general_utils.showSnackbar(
@@ -237,24 +524,15 @@ class _HomePageState extends State<HomePage> {
         _isOnline = false;
       });
       _wsService.disconnect();
-      _stopLocationTracking();
     } else {
-      // Going online - attempt to connect
+      // Going online
       setState(() {
         _isOnline = true;
       });
       
       try {
         _wsService.connect();
-        
-        // Give it a moment to connect, then check if it failed
-        // await Future.delayed(const Duration(milliseconds: 500));
-        
-        // Driver status is now managed automatically by the server
-        // No need to manually set available status
-        
       } catch (e) {
-        // Connection failed immediately
         setState(() {
           _isOnline = false;
         });
@@ -270,114 +548,27 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  void _startLocationTracking() {
-    // This method is now only used for non-delivery location tracking
-    // Actual delivery location tracking is handled by _startDeliveryMode
-    setState(() {
-      _isLocationTracking = true;
-    });
-    
-    // Reload order details when starting location tracking
-    _loadCurrentOrderDetails();
-  }
+  void _markOrderAsPickedUp() async {
+    if (_currentAssignment == null) return;
 
-  void _stopLocationTracking() async {
-    setState(() {
-      _isLocationTracking = false;
-    });
-    
-    // Complete the delivery if there's an active order
-    // final currentOrderId = _prefs.getInt('current_order_id');
-    // if (currentOrderId != null) {
-    //   _orderHandler.sendCompleteDelivery(currentOrderId.toString());
-    // }
-    
-    setState(() {
-      _isLocationTracking = false;
-    });
-  }
-
-  void _showDeliveryStartedNotification() {
-    if (mounted) {
-      general_utils.showSnackbar(
-        context,
-        'Delivery started! Location tracking enabled.',
-        general_utils.SnackBarType.success,
-      );
-    }
-  }
-
-  void _showDeliveryEndedNotification() {
-    if (mounted) {
-      general_utils.showSnackbar(
-        context,
-        'Delivery ended! Location tracking disabled.',
-        general_utils.SnackBarType.info,
-      );
-    }
-  }
-
-  void _loadCurrentOrderDetails() {
-    final orderDetails = _prefs.getJson('current_order_details');
-    if (orderDetails != null) {
-      setState(() {
-        _currentOrderDetails = orderDetails;
-      });
-    }
-  }
-
-  Future<void> _restoreOrderState() async {
-    print('[HOME_PAGE] Starting order state restoration...');
     try {
-      // State restoration is now handled automatically by the WebSocket service
-      // The server will send DRIVER_STATE_RESTORE message upon connection
-      print('[HOME_PAGE] Order state restoration handled by WebSocket service');
+      await _wsService.confirmOrderPickup(_currentAssignment!.orderId);
       
-      // Update UI based on current assignment if any
-      final currentAssignment = _wsService.currentAssignment;
-      if (currentAssignment != null) {
-        setState(() {
-          _isLocationTracking = true;
-          _isOnline = true;
-        });
-        
-        print('[HOME_PAGE] Current assignment restored: ${currentAssignment.orderId}');
-        
-        // Show notification about restored assignment
-        if (mounted) {
-          String phaseText = _getPhaseDisplayText(currentAssignment.phase);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Resumed $phaseText for order #${currentAssignment.orderId}'),
-              backgroundColor: Colors.blue,
-              duration: const Duration(seconds: 3),
-            ),
-          );
-        }
-      } else {
-        // No ongoing assignment, just load any stored details for compatibility
-        _loadCurrentOrderDetails();
+      if (mounted) {
+        general_utils.showSnackbar(
+          context,
+          'Order marked as picked up! Now en route to delivery.',
+          general_utils.SnackBarType.success,
+        );
       }
     } catch (e) {
-      print('[HOME_PAGE] Error during state restoration: $e');
-      // Fallback to loading order details
-      _loadCurrentOrderDetails();
-    }
-  }
-
-  /// Helper method to get display text for assignment phases
-  String _getPhaseDisplayText(AssignmentPhase phase) {
-    switch (phase) {
-      case AssignmentPhase.assigned:
-        return 'assigned order';
-      case AssignmentPhase.enRoutePickup:
-        return 'pickup phase';
-      case AssignmentPhase.readyForPickup:
-        return 'ready for pickup';
-      case AssignmentPhase.enRouteDelivery:
-        return 'delivery phase';
-      case AssignmentPhase.delivered:
-        return 'delivered order';
+      if (mounted) {
+        general_utils.showSnackbar(
+          context,
+          'Failed to mark order as picked up: $e',
+          general_utils.SnackBarType.error,
+        );
+      }
     }
   }
 
@@ -393,44 +584,63 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _completeDeliveryWithCode(String code) async {
-    print('Completing delivery with code: $code');
-    _orderHandler.sendCompleteDelivery(code);
-    // _stopLocationTracking();
-  }
+    if (_currentAssignment == null) return;
 
-  // Method now updated to work with new WebSocket service and AssignmentPhase
-  void _markOrderAsPickedUp() async {
     try {
-      // Use new WebSocket service method for pickup confirmation
-      final currentAssignment = _wsService.currentAssignment;
-      if (currentAssignment != null) {
-        await _wsService.confirmOrderPickup(currentAssignment.orderId);
-      }
+      await _wsService.completeDelivery(_currentAssignment!.orderId, code);
       
-      setState(() {
-        // UI will be updated automatically via assignment stream
-      });
-      
-      // Show confirmation
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Order marked as picked up! Now en route to delivery.'),
-            backgroundColor: Colors.green,
-          ),
+        general_utils.showSnackbar(
+          context,
+          'Delivery completed successfully!',
+          general_utils.SnackBarType.success,
         );
       }
     } catch (e) {
-      print('Error marking order as picked up: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to mark order as picked up: $e'),
-            backgroundColor: Colors.red,
-          ),
+        general_utils.showSnackbar(
+          context,
+          'Failed to complete delivery: $e',
+          general_utils.SnackBarType.error,
         );
       }
     }
+  }
+
+  void _simulateOrder() {
+    // Create a test order request for development
+    final testRequest = OrderAssignmentRequest(
+      orderId: 'test_${DateTime.now().millisecondsSinceEpoch}',
+      deliveryFee: '15.50',
+      pickupTimeEstimate: '15 mins',
+      deliveryTimeEstimate: '25 mins',
+      customerDetails: CustomerDetails(
+        name: 'Test Customer',
+        phone: '+1234567890',
+        address: AddressDetails(
+          street: '456 Customer Ave',
+          city: 'Test City',
+          state: 'TS',
+          zip: '12345',
+          longitude: -0.1276,
+          latitude: 51.5074,
+        ),
+      ),
+      restaurantDetails: RestaurantDetails(
+        name: 'Test Restaurant',
+        phone: '+0987654321',
+        address: AddressDetails(
+          street: '123 Restaurant St',
+          city: 'Test City',
+          state: 'TS',
+          zip: '12345',
+          longitude: -0.1275,
+          latitude: 51.5073,
+        ),
+      ),
+    );
+
+    _showOrderRequestDialog(testRequest);
   }
 
   @override
@@ -462,34 +672,185 @@ class _HomePageState extends State<HomePage> {
               ),
               const SizedBox(height: 20),
               
-              // Current delivery section - Now using new AssignmentPhase enum
-              if (_isOnline && _isLocationTracking && _currentOrderDetails != null && _wsService.currentAssignment != null)
-                ActiveOrderCard(
-                  order: Order.fromJson(_currentOrderDetails!),
-                  assignmentPhase: _wsService.currentAssignment!.phase,
-                  onCompleteDelivery: _showCompletionCodeDialog,
-                  onMarkPickedUp: _markOrderAsPickedUp,
-                ),
+              // Current delivery section
+              if (_currentAssignment != null)
+                _buildActiveAssignmentCard(),
               
-              // Fallback current delivery section (if no order details stored)
-              if (_isOnline && _isLocationTracking && _currentOrderDetails == null)
-                CurrentDeliverySection(
-                  onCompleteDelivery: _showCompletionCodeDialog,
-                ),
-              
-              // Order history or empty state
-              if (_isOnline && !_isLocationTracking)
+              // Waiting for orders state
+              if (_isOnline && !_isLocationTracking && _currentAssignment == null)
                 const WaitingForOrder(),
               
               // Debug section (for development)
               if (!_isOnline)
                 DebugSection(
-                  onSimulateOrder: () => _orderHandler.simulateIncomingOrder(),
+                  onSimulateOrder: _simulateOrder,
                 ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Widget _buildActiveAssignmentCard() {
+    if (_currentAssignment == null) return const SizedBox.shrink();
+
+    final assignment = _currentAssignment!;
+    
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.blue.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.blue.withOpacity(0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Status header
+          Row(
+            children: [
+              Icon(
+                assignment.phase == AssignmentPhase.enRoutePickup ||
+                assignment.phase == AssignmentPhase.readyForPickup
+                    ? Icons.restaurant 
+                    : Icons.local_shipping,
+                color: Colors.blue,
+                size: 24,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                _getPhaseDisplayText(assignment.phase),
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: Colors.blue,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: _getPhaseColor(assignment.phase),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _getPhaseLabel(assignment.phase),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          
+          // Order details
+          _buildOrderDetailRow('Order ID', assignment.orderId),
+          _buildOrderDetailRow('Restaurant', assignment.restaurantDetails.name),
+          _buildOrderDetailRow('Restaurant Phone', assignment.restaurantDetails.phone),
+          _buildOrderDetailRow('Pickup Location', assignment.restaurantDetails.address.fullAddress),
+          _buildOrderDetailRow('Customer', assignment.customerDetails.name),
+          _buildOrderDetailRow('Customer Phone', assignment.customerDetails.phone),
+          _buildOrderDetailRow('Delivery Location', assignment.customerDetails.address.fullAddress),
+          _buildOrderDetailRow('Delivery Fee', '\$${assignment.deliveryFee}'),
+          
+          const SizedBox(height: 16),
+          
+          // Action buttons
+          Row(
+            children: [
+              if (assignment.phase == AssignmentPhase.enRoutePickup)
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: null, // Disabled until order is ready
+                    icon: const Icon(Icons.schedule),
+                    label: const Text('Waiting for Order Ready...'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.grey,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                  ),
+                ),
+              
+              if (assignment.phase == AssignmentPhase.readyForPickup)
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _markOrderAsPickedUp,
+                    icon: const Icon(Icons.check_circle),
+                    label: const Text('Mark as Picked Up'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.orange,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                  ),
+                ),
+              
+              if (assignment.phase == AssignmentPhase.enRouteDelivery)
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _showCompletionCodeDialog,
+                    icon: const Icon(Icons.delivery_dining),
+                    label: const Text('Complete Delivery'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.green,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _getPhaseDisplayText(AssignmentPhase phase) {
+    switch (phase) {
+      case AssignmentPhase.assigned:
+        return 'Order Assigned';
+      case AssignmentPhase.enRoutePickup:
+        return 'En Route to Pickup';
+      case AssignmentPhase.readyForPickup:
+        return 'Order Ready for Pickup';
+      case AssignmentPhase.enRouteDelivery:
+        return 'En Route to Delivery';
+      case AssignmentPhase.delivered:
+        return 'Delivered';
+    }
+  }
+
+  String _getPhaseLabel(AssignmentPhase phase) {
+    switch (phase) {
+      case AssignmentPhase.assigned:
+        return 'ASSIGNED';
+      case AssignmentPhase.enRoutePickup:
+        return 'PICKUP';
+      case AssignmentPhase.readyForPickup:
+        return 'READY';
+      case AssignmentPhase.enRouteDelivery:
+        return 'DELIVERY';
+      case AssignmentPhase.delivered:
+        return 'DELIVERED';
+    }
+  }
+
+  Color _getPhaseColor(AssignmentPhase phase) {
+    switch (phase) {
+      case AssignmentPhase.assigned:
+        return Colors.blue;
+      case AssignmentPhase.enRoutePickup:
+        return Colors.orange;
+      case AssignmentPhase.readyForPickup:
+        return Colors.blue;
+      case AssignmentPhase.enRouteDelivery:
+        return Colors.green;
+      case AssignmentPhase.delivered:
+        return Colors.grey;
+    }
   }
 }
