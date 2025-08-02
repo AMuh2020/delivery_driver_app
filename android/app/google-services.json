@@ -26,9 +26,28 @@
     },
     {
       "client_info": {
-        "mobilesdk_app_id": "1:199143172529:android:62b8bcce519b70089cb590",
+        "mobilesdk_app_id": "1:199143172529:android:120c234f1a8a282a9cb590",
         "android_client_info": {
-          "package_name": "com.example.delivery_app"
+          "package_name": "com.amalworks.gbewa"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC8hRtEkVZiAX4Fm2KWQo795F7VmxRUzYI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:199143172529:android:9bf4ff28bf0c8c989cb590",
+        "android_client_info": {
+          "package_name": "com.amalworks.gbewa.dev"
         }
       },
       "oauth_client": [],

@@ -677,7 +677,7 @@ class _HomePageState extends State<HomePage> {
                 _buildActiveAssignmentCard(),
               
               // Waiting for orders state
-              if (_isOnline && !_isLocationTracking && _currentAssignment == null)
+              if (_isOnline && _currentAssignment == null)
                 const WaitingForOrder(),
               
               // Debug section (for development)

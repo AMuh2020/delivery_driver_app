@@ -77,7 +77,7 @@ class WsService {
   // Driver state management - Updated for new flow
   DriverStatus _driverStatus = DriverStatus.offline;
   CurrentAssignment? _currentAssignment;
-  String? _driverId; // Store driver ID from preferences
+  String? _userId; // Store driver ID from preferences
   
   // State management
   WebSocketState _state = WebSocketState.disconnected;
@@ -130,11 +130,11 @@ class WsService {
       print('[NEW_WS] Already connecting or connected, skipping');
       return;
     }
-    
-    // Get driver ID from preferences
-    _driverId = _prefs.getInt('driver_id')?.toString();
-    if (_driverId == null) {
-      _errorController.add('No driver ID found in preferences');
+
+    // Get user ID from preferences
+    _userId = _prefs.getString('user_id');
+    if (_userId == null) {
+      _errorController.add('No user ID found in preferences');
       return;
     }
     
@@ -486,7 +486,7 @@ class WsService {
       final message = {
         'messageType': 'DRIVER_ACCEPT_ORDER',
         'payload': {
-          'driverId': _driverId,
+          'driverId': _userId,
           'orderId': orderId,
         },
         'requestId': requestId,
@@ -517,7 +517,7 @@ class WsService {
       final message = {
         'messageType': 'DRIVER_REJECT_ORDER',
         'payload': {
-          'driverId': _driverId,
+          'driverId': _userId,
           'orderId': orderId,
           if (reason != null) 'reason': reason,
         },
@@ -549,7 +549,7 @@ class WsService {
       final message = {
         'messageType': 'DRIVER_ORDER_PICKUP',
         'payload': {
-          'driverId': _driverId,
+          'driverId': _userId,
           'orderId': orderId,
         },
         'requestId': requestId,
@@ -588,7 +588,7 @@ class WsService {
       final message = {
         'messageType': 'DRIVER_DELIVERY_COMPLETE',
         'payload': {
-          'driverId': _driverId,
+          'driverId': _userId,
           'orderId': orderId,
           'confirmationCode': confirmationCode,
         },
@@ -671,7 +671,7 @@ class WsService {
       final message = {
         'messageType': 'DRIVER_LOCATION_UPDATE',
         'payload': {
-          'driverId': _driverId,
+          'driverId': _userId,
           'latitude': position.latitude,
           'longitude': position.longitude,
           'timestamp': DateTime.now().toIso8601String(),
@@ -729,7 +729,7 @@ class WsService {
 
   /// Generate unique request ID
   String _generateRequestId() {
-    return '${_driverId}_${++_messageIdCounter}_${DateTime.now().millisecondsSinceEpoch}';
+    return '${_userId}_${++_messageIdCounter}_${DateTime.now().millisecondsSinceEpoch}';
   }
 
   /// Handle WebSocket errors

@@ -28,10 +28,10 @@ class AuthApiService {
   Future<Map<String, dynamic>> login(String identifier, String password) async {
     final fcmToken = _prefs.getString('fcm_token');
     print('Normal login, sending FCM token: $fcmToken');
-    print('_baseUrl/api/users/sign_in/ $_baseUrl/api/users/sign_in/');
+    print('_baseUrl/api/users/sign-in/ $_baseUrl/api/users/sign-in/');
     try {
       final response = await http.post(
-        Uri.parse('$_baseUrl/api/users/sign_in/'),
+        Uri.parse('$_baseUrl/api/users/sign-in/'),
         headers: <String, String>{
           'Content-Type': 'application/json; charset=UTF-8',
         },
@@ -41,7 +41,7 @@ class AuthApiService {
           'user_type': 'driver',
           'fcm_token': fcmToken,
         }),
-      );
+      ).timeout(const Duration(seconds: 5));
       final responseData = jsonDecode(response.body);
       print('response body ${response.body}');
       if (response.statusCode == 200) {
@@ -78,7 +78,7 @@ class AuthApiService {
     print('TOKEN LOGIN, SENDING ${_prefs.getString('fcm_token')}');
     try {
       final response = await http.post(
-        Uri.parse('$_baseUrl/api/users/token_auth/'),
+        Uri.parse('$_baseUrl/api/users/token-auth/'),
         headers: <String, String>{
           'Content-Type': 'application/json; charset=UTF-8',
           'Authorization': 'Token $authToken',
@@ -118,9 +118,9 @@ class AuthApiService {
 
     try {
       await http.post(
-        Uri.parse('$_baseUrl/api/users/sign_out/'),
+        Uri.parse('$_baseUrl/api/users/sign-out/'),
         headers: <String, String>{
-          'Content-Type': 'application/json; charset=UTF-8',
+          'Content-Type': 'application/json; charset=UTF-8', 
           'Authorization': 'Token $authToken',
         },
       ).timeout(const Duration(seconds: 5));
@@ -199,7 +199,7 @@ class AuthApiService {
     final fcmToken = _prefs.getString('fcm_token');
     try {
       final response = await http.post(
-        Uri.parse('$_baseUrl/api/users/customer/sign_up/'),
+        Uri.parse('$_baseUrl/api/users/driver/sign-up/'),
         headers: <String, String>{
           'Content-Type': 'application/json; charset=UTF-8',
         },

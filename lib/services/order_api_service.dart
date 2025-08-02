@@ -179,7 +179,7 @@ class OrderApiService {
   // Get driver's order history
   Future<List<HistoryOrder>> getOrderHistory({int page = 1, int limit = 20}) async {
     try {
-      final driverId = _prefs.getInt('driver_id');
+      final userId = _prefs.getString('user_id');
       final response = await http.get(
         Uri.parse('$_baseUrl/api/orders/'), // driver/$driverId/history/?page=$page&limit=$limit
         headers: _getAuthHeaders(),
