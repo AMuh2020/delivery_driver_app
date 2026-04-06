@@ -58,7 +58,6 @@ class AppTheme {
         primary: AppColors.primary,
         secondary: AppColors.secondary,
         surface: AppColors.surfaceLight,
-        background: AppColors.bgLight,
         error: AppColors.accent,
       ),
       scaffoldBackgroundColor: AppColors.bgLight,
@@ -73,7 +72,7 @@ class AppTheme {
         ),
         iconTheme: IconThemeData(color: AppColors.textHighLight),
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: AppColors.surfaceLight,
         elevation: 2,
         shadowColor: Colors.black12,
@@ -99,7 +98,6 @@ class AppTheme {
         primary: AppColors.primaryLight,
         secondary: AppColors.secondaryLight,
         surface: AppColors.surfaceDark,
-        background: AppColors.bgDark,
         error: AppColors.accent,
       ),
       scaffoldBackgroundColor: AppColors.bgDark,
@@ -114,7 +112,7 @@ class AppTheme {
         ),
         iconTheme: IconThemeData(color: AppColors.textHighDark),
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: AppColors.surfaceDark,
         elevation: 4,
         shadowColor: Colors.black38,

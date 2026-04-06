@@ -454,8 +454,8 @@ class WsService {
       // Parse order assignment request
       final orderRequest = OrderAssignmentRequest.fromJson(payload);
       print('${orderRequest.orderId}');
-      print(orderRequest.restaurantName);
-      print(orderRequest.restaurantPhone);
+      print(orderRequest.business.name);
+      print(orderRequest.business.phone);
       print(orderRequest);
       // Forward to UI for display
       _orderAssignmentController.add(orderRequest);

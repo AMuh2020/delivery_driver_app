@@ -68,9 +68,9 @@ class ActiveAssignmentCard extends StatelessWidget {
           
           // Order details
           _buildOrderDetailRow('Order ID', assignment.orderId),
-          _buildOrderDetailRow('Restaurant', assignment.restaurantDetails.name),
-          _buildOrderDetailRow('Restaurant Phone', assignment.restaurantDetails.phone),
-          _buildOrderDetailRow('Pickup Location', assignment.restaurantDetails.address.fullAddress),
+          _buildOrderDetailRow('Business', assignment.businessDetails.name),
+          _buildOrderDetailRow('Business Phone', assignment.businessDetails.phone),
+          _buildOrderDetailRow('Pickup Location', assignment.businessDetails.address.fullAddress),
           _buildOrderDetailRow('Customer', assignment.customerDetails.name),
           _buildOrderDetailRow('Customer Phone', assignment.customerDetails.phone),
           _buildOrderDetailRow('Delivery Location', assignment.customerDetails.address.fullAddress),

@@ -92,7 +92,7 @@ class _OrderDialogState extends State<OrderDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _buildOrderDetailRow('Restaurant', widget.order.restaurantName),
+            _buildOrderDetailRow('Business', widget.order.businessName),
             _buildOrderDetailRow('Customer', widget.order.customerName),
             _buildOrderDetailRow('Pickup', widget.order.pickupAddress),
             _buildOrderDetailRow('Delivery', widget.order.deliveryAddress),

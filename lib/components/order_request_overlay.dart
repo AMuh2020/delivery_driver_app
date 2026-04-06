@@ -30,11 +30,12 @@ class _OrderRequestOverlayState extends State<OrderRequestOverlay> with SingleTi
     _progressController = AnimationController(
       vsync: this,
       duration: Duration(seconds: _timeoutSeconds),
-    )..reverse(from: 1.0).addStatusListener((status) {
+    )..addStatusListener((status) {
         if (status == AnimationStatus.dismissed) {
           widget.onTimeout();
         }
       });
+    _progressController.reverse(from: 1.0);
   }
 
   @override

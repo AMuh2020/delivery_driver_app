@@ -243,7 +243,7 @@ class _DeliveryHistoryPageState extends State<DeliveryHistoryPage> {
                 children: [
                   Expanded(
                     child: Text(
-                      order.restaurantName,
+                      order.businessName,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),

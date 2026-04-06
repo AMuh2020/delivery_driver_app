@@ -113,7 +113,7 @@ class _DeliveryMapState extends State<DeliveryMap> {
     // Handle order request markers (priority over current assignment)
     if (widget.orderRequest != null) {
       final orderRequest = widget.orderRequest!;
-      final restaurantLocation = orderRequest.restaurantAddress.location;
+      final restaurantLocation = orderRequest.business.address.location;
       final customerLocation = orderRequest.customerAddress.location;
 
       // Add restaurant marker with special styling for order request
@@ -123,7 +123,7 @@ class _DeliveryMapState extends State<DeliveryMap> {
           position: restaurantLocation,
           icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
           infoWindow: InfoWindow(
-            title: '📍 ${orderRequest.restaurantName}',
+            title: '📍 ${orderRequest.business.name}',
             snippet: 'Pickup - Order Request',
           ),
         ),
@@ -166,7 +166,7 @@ class _DeliveryMapState extends State<DeliveryMap> {
     // Handle current assignment markers (when no order request)
     else if (widget.currentAssignment != null) {
       final assignment = widget.currentAssignment!;
-      final restaurantLocation = assignment.restaurantDetails.address.location;
+      final restaurantLocation = assignment.businessDetails.address.location;
       final customerLocation = assignment.customerDetails.address.location;
 
       // Add restaurant marker
@@ -176,7 +176,7 @@ class _DeliveryMapState extends State<DeliveryMap> {
           position: restaurantLocation,
           icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
           infoWindow: InfoWindow(
-            title: assignment.restaurantDetails.name,
+            title: assignment.businessDetails.name,
             snippet: 'Pickup Location',
           ),
         ),

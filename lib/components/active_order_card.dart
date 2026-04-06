@@ -69,8 +69,8 @@ class ActiveOrderCard extends StatelessWidget {
           const SizedBox(height: 16),
           
           // Order details
-          _buildOrderDetailRow('Order ID', order.id),
-          _buildOrderDetailRow('Restaurant', order.restaurantName),
+          _buildOrderDetailRow('Order ID', order.id.toString()),
+          _buildOrderDetailRow('Business', order.businessName),
           _buildOrderDetailRow('Customer', order.customerName),
           _buildOrderDetailRow('Pickup Location', order.pickupAddress),
           _buildOrderDetailRow('Delivery Location', order.deliveryAddress),

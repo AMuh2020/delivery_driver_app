@@ -19,6 +19,8 @@ class UserProfile {
     required this.profilePictureUrl,
   });
 
+  String get fullName => '$firstName $lastName'.trim();
+
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     return UserProfile(
       id: json['id'],

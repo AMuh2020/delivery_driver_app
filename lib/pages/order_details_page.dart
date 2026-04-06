@@ -144,7 +144,7 @@ class OrderDetailsPage extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              order.restaurantName,
+              order.businessName,
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.bold,
               ),

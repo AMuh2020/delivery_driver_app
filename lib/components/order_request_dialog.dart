@@ -131,10 +131,10 @@ class _OrderRequestDialogState extends State<OrderRequestDialog> {
                       child: Column(
                         children: [
                           _buildOrderDetailRow('Delivery Fee', '\$${widget.orderRequest.payout}'),
-                          _buildOrderDetailRow('Restaurant', widget.orderRequest.restaurantName),
-                          _buildOrderDetailRow('Pickup Location', widget.orderRequest.restaurantAddress.fullAddress),
+                          _buildOrderDetailRow('Business', widget.orderRequest.business.name),
+                          _buildOrderDetailRow('Pickup Location', widget.orderRequest.business.address.fullAddress),
                           _buildOrderDetailRow('Delivery Location', widget.orderRequest.customerAddress.fullAddress),
-                          _buildOrderDetailRow('Restaurant Phone', widget.orderRequest.restaurantPhone),
+                          _buildOrderDetailRow('Business Phone', widget.orderRequest.business.phone),
                           _buildOrderDetailRow('Pickup Time Est.', widget.orderRequest.pickupTimeEstimate),
                           _buildOrderDetailRow('Delivery Time Est.', widget.orderRequest.deliveryTimeEstimate),
                           _buildOrderDetailRow('Distance', widget.orderRequest.distance),

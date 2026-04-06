@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:delivery_driver_app/components/delivery_map.dart';
 import 'package:delivery_driver_app/models/current_assignment.dart';
 import 'package:delivery_driver_app/models/customer_details.dart';
-import 'package:delivery_driver_app/models/restaurant_details.dart';
+import 'package:delivery_driver_app/models/business_details.dart';
 import 'package:delivery_driver_app/models/address_details.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
@@ -40,7 +40,7 @@ class _MapTestPageState extends State<MapTestPage> {
           location: const LatLng(37.7849, -122.4094), // Slightly offset from restaurant
         ),
       ),
-      restaurantDetails: RestaurantDetails(
+      businessDetails: BusinessDetails(
         name: 'Test Restaurant',
         phone: '+0987654321',
         address: AddressDetails(

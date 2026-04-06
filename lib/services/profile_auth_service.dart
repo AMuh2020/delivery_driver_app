@@ -13,14 +13,14 @@ class ProfileApiException implements Exception {
   String toString() => message;
 }
 
-class ProfileApiService {
-  static final ProfileApiService _instance = ProfileApiService._internal();
+class ProfileAuthService {
+  static final ProfileAuthService _instance = ProfileAuthService._internal();
 
   // Private constructor for singleton pattern
-  ProfileApiService._internal();
+  ProfileAuthService._internal();
 
   // Factory constructor to return the singleton instance
-  factory ProfileApiService() {
+  factory ProfileAuthService() {
     return _instance;
   }
   final String _baseUrl = globals.serverUrl;
@@ -29,7 +29,7 @@ class ProfileApiService {
   final SharedPreferencesService _prefs = SharedPreferencesService();
 
   // Fetch user profile
-  Future<UserProfile> fetchUserProfile() async {
+  Future<UserProfile> getUserProfile() async {
     final authToken = _prefs.getString('auth_token');
     try {
       final response = await http.get(

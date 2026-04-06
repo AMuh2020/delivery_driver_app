@@ -71,14 +71,14 @@ class _OrderRequestMapViewState extends State<OrderRequestMapView> {
     );
 
     // Add restaurant marker (orange)
-    final restaurantLocation = widget.orderRequest.restaurantAddress.location;
+    final businessLocation = widget.orderRequest.business.address.location;
     newMarkers.add(
       Marker(
-        markerId: const MarkerId('restaurant'),
-        position: restaurantLocation,
+        markerId: const MarkerId('business'),
+        position: businessLocation,
         icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
         infoWindow: InfoWindow(
-          title: widget.orderRequest.restaurantName,
+          title: widget.orderRequest.business.name,
           snippet: 'Pickup Location',
         ),
       ),
