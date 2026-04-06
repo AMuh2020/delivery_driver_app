@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:delivery_driver_app/pages/map_test_page.dart';
 
 class DebugSection extends StatelessWidget {
   final VoidCallback onSimulateOrder;
@@ -35,6 +36,18 @@ class DebugSection extends StatelessWidget {
                 onPressed: onSimulateOrder,
                 icon: const Icon(Icons.notifications),
                 label: const Text('Test Order'),
+              ),
+              ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const MapTestPage(),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.map),
+                label: const Text('Test Map'),
               ),
             ],
           ),

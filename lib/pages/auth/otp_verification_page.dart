@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:delivery_driver_app/services/driver_registration_service.dart';
 import 'package:delivery_driver_app/utils/general_utils.dart' as general_utils;
-import 'package:delivery_driver_app/pages/auth/personal_details_page.dart';
+import 'package:delivery_driver_app/utils/app_theme.dart';
 
 class OtpVerificationPage extends StatefulWidget {
   final String phoneNumber;
@@ -35,20 +36,18 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
 
   @override
   void dispose() {
-    for (var controller in _otpControllers) {
-      controller.dispose();
-    }
-    for (var node in _focusNodes) {
-      node.dispose();
-    }
+    for (var controller in _otpControllers) controller.dispose();
+    for (var node in _focusNodes) node.dispose();
     _countdownTimer?.cancel();
     super.dispose();
   }
 
   void _startCountdown() {
-    _canResend = false;
-    _resendCountdown = 60;
-    
+    setState(() {
+      _canResend = false;
+      _resendCountdown = 60;
+    });
+    _countdownTimer?.cancel();
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (mounted) {
         setState(() {
@@ -65,244 +64,111 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
 
   void _onOtpChanged(String value, int index) {
     if (value.isNotEmpty) {
-      // Move to next field
       if (index < 5) {
         _focusNodes[index + 1].requestFocus();
       } else {
-        // Last field, remove focus
         _focusNodes[index].unfocus();
         _verifyOtp();
       }
     } else {
-      // Move to previous field if current is empty
-      if (index > 0) {
-        _focusNodes[index - 1].requestFocus();
-      }
+      if (index > 0) _focusNodes[index - 1].requestFocus();
     }
-  }
-
-  String _getOtpCode() {
-    return _otpControllers.map((controller) => controller.text).join();
-  }
-
-  bool _isOtpComplete() {
-    return _getOtpCode().length == 6;
   }
 
   Future<void> _verifyOtp() async {
-    if (!_isOtpComplete()) {
-      general_utils.showSnackbar(
-        context,
-        'Please enter complete OTP',
-        general_utils.SnackBarType.warning,
-      );
-      return;
-    }
+    final code = _otpControllers.map((c) => c.text).join();
+    if (code.length < 6) return;
 
-    setState(() {
-      _isLoading = true;
-    });
+    setState(() => _isLoading = true);
 
     try {
       final success = await _registrationService.verifyOtp(
         phoneNumber: widget.phoneNumber,
-        otp: _getOtpCode(),
+        otp: code,
       );
 
       if (success && mounted) {
-        // Navigate to personal details page
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (context) => const PersonalDetailsPage(),
-          ),
-        );
+        context.pushReplacement('/auth/personal-details');
       }
     } catch (e) {
       if (mounted) {
-        general_utils.showSnackbar(
-          context,
-          'Invalid OTP. Please try again.',
-          general_utils.SnackBarType.error,
-        );
-        // Clear OTP fields
-        for (var controller in _otpControllers) {
-          controller.clear();
-        }
+        general_utils.showSnackbar(context, 'Invalid OTP. Please try again.', general_utils.SnackBarType.error);
+        for (var c in _otpControllers) c.clear();
         _focusNodes[0].requestFocus();
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _resendOtp() async {
-    if (!_canResend) return;
-
-    setState(() {
-      _isLoading = true;
-    });
-
-    try {
-      final success = await _registrationService.resendOtp(widget.phoneNumber);
-      
-      if (success && mounted) {
-        general_utils.showSnackbar(
-          context,
-          'OTP sent successfully',
-          general_utils.SnackBarType.success,
-        );
-        _startCountdown();
-      }
-    } catch (e) {
-      if (mounted) {
-        general_utils.showSnackbar(
-          context,
-          'Failed to resend OTP: $e',
-          general_utils.SnackBarType.error,
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Verify Phone Number'),
-        backgroundColor: Colors.blue,
-        foregroundColor: Colors.white,
-      ),
+      appBar: AppBar(title: const Text('Verify Account')),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(32.0),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               const SizedBox(height: 40),
-              
-              // Icon
-              const Icon(
-                Icons.sms,
-                size: 80,
-                color: Colors.blue,
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.1), shape: BoxShape.circle),
+                child: const Icon(Icons.mark_email_read_rounded, size: 60, color: AppColors.primary),
               ),
-              const SizedBox(height: 24),
-              
-              // Title
-              const Text(
-                'Verification Code',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                ),
-                textAlign: TextAlign.center,
-              ),
+              const SizedBox(height: 32),
+              const Text('Verification Code', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
               const SizedBox(height: 12),
-              
-              // Description
-              Text(
-                'We\'ve sent a 6-digit code to\n${widget.phoneNumber}',
-                style: const TextStyle(
-                  fontSize: 16,
-                  color: Colors.grey,
-                ),
+              Text('We\'ve sent a code to ${widget.phoneNumber}', 
                 textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 40),
+                style: const TextStyle(color: AppColors.textMedLight)),
+              const SizedBox(height: 48),
               
-              // OTP Input Fields
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: List.generate(6, (index) {
                   return SizedBox(
                     width: 45,
-                    height: 55,
+                    height: 60,
                     child: TextFormField(
                       controller: _otpControllers[index],
                       focusNode: _focusNodes[index],
-                      decoration: const InputDecoration(
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        filled: true,
+                        fillColor: Theme.of(context).cardTheme.color,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
                         counterText: '',
                       ),
-                      style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                      ),
+                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                       textAlign: TextAlign.center,
                       keyboardType: TextInputType.number,
                       maxLength: 1,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      onChanged: (value) => _onOtpChanged(value, index),
+                      onChanged: (v) => _onOtpChanged(v, index),
                     ),
                   );
                 }),
               ),
-              const SizedBox(height: 40),
+              const SizedBox(height: 48),
               
-              // Verify Button
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: _isLoading ? null : _verifyOtp,
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    backgroundColor: Colors.blue,
-                    foregroundColor: Colors.white,
-                  ),
-                  child: _isLoading
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                          ),
-                        )
-                      : const Text(
-                          'Verify Code',
-                          style: TextStyle(fontSize: 16),
-                        ),
-                ),
+              FilledButton(
+                onPressed: _isLoading ? null : _verifyOtp,
+                child: _isLoading 
+                  ? const SizedBox(height: 24, width: 24, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Text('Verify & Continue'),
               ),
-              const SizedBox(height: 24),
               
-              // Resend OTP
+              const SizedBox(height: 32),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Text('Didn\'t receive the code? '),
+                  const Text('Didn\'t receive it?', style: TextStyle(color: AppColors.textMedLight)),
                   TextButton(
-                    onPressed: _canResend && !_isLoading ? _resendOtp : null,
-                    child: Text(
-                      _canResend ? 'Resend' : 'Resend in ${_resendCountdown}s',
-                      style: TextStyle(
-                        color: _canResend ? Colors.blue : Colors.grey,
-                      ),
-                    ),
+                    onPressed: _canResend ? _startCountdown : null,
+                    child: Text(_canResend ? 'Resend' : 'Resend in ${_resendCountdown}s', 
+                      style: TextStyle(color: _canResend ? AppColors.primary : Colors.grey, fontWeight: FontWeight.bold)),
                   ),
                 ],
-              ),
-              
-              const Spacer(),
-              
-              // Help text
-              const Text(
-                'Enter the 6-digit code sent to your phone number',
-                style: TextStyle(
-                  color: Colors.grey,
-                  fontSize: 14,
-                ),
-                textAlign: TextAlign.center,
               ),
             ],
           ),

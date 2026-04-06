@@ -1,9 +1,9 @@
-import 'package:delivery_driver_app/pages/main_page.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:delivery_driver_app/services/auth_api_service.dart';
 import 'package:delivery_driver_app/services/driver_registration_service.dart';
 import 'package:delivery_driver_app/utils/general_utils.dart' as general_utils;
-import 'package:delivery_driver_app/pages/auth/kyc_page.dart';
+import 'package:delivery_driver_app/utils/app_theme.dart';
 
 class LoginPage extends StatefulWidget {
   final VoidCallback? onTap;
@@ -25,29 +25,10 @@ class _LoginPageState extends State<LoginPage> {
   bool _isPasswordVisible = false;
 
   @override
-  void initState() {
-    super.initState();
-  }
-
-  @override
   void dispose() {
     _phoneNumberController.dispose();
     _passwordController.dispose();
     super.dispose();
-  }
-
-  String? _validatePhoneNumber(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Please enter your phone number';
-    }
-    return null;
-  }
-
-  String? _validatePassword(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Please enter your password';
-    }
-    return null;
   }
 
   Future<void> _login() async {
@@ -61,33 +42,23 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
-    setState(() {
-      _isLoading = true;
-    });
+    setState(() => _isLoading = true);
 
     try {
-      final response = await _authApiService.login(
-        _phoneNumberController.text.trim(),
-        _passwordController.text,
-      );
+      final response = await _authApiService.login(false, credentials: {
+        'identifier': _phoneNumberController.text.trim(),
+        'password': _passwordController.text,
+      });
 
       if (mounted) {
-        // Check if response contains driver status information
         final status = response['status'];
         
         switch (status) {
           case 'active':
-            // Successful login with active account
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const MainPage(),
-              ),
-            );
+            context.go('/home');
             break;
             
           case 'pending':
-            // Account is under review
             _showStatusDialog(
               title: 'Account Under Review',
               message: 'Your driver application is currently being reviewed. You will receive an SMS notification once your account is activated.',
@@ -96,7 +67,6 @@ class _LoginPageState extends State<LoginPage> {
             break;
             
           case 'rejected':
-            // Account was rejected
             final reason = response['reason'] ?? 'Your application was rejected. Please review and resubmit.';
             final uniqueCode = response['unique_registration_code'];
             _showStatusDialog(
@@ -108,13 +78,7 @@ class _LoginPageState extends State<LoginPage> {
             break;
             
           default:
-            // Regular successful login
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const MainPage(),
-              ),
-            );
+            context.go('/home');
         }
       }
     } catch (e) {
@@ -126,11 +90,7 @@ class _LoginPageState extends State<LoginPage> {
         );
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -164,150 +124,146 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _editApplication(String? uniqueRegistrationCode) async {
-    if (uniqueRegistrationCode == null) {
-      general_utils.showSnackbar(
-        context,
-        'Unable to edit application - no registration code found',
-        general_utils.SnackBarType.error,
-      );
-      return;
-    }
-
+    if (uniqueRegistrationCode == null) return;
     try {
-      // Load existing registration data
       await _registrationService.getRegistrationData(uniqueRegistrationCode);
-      
-      // Navigate to the appropriate stage based on what's missing
-      // For rejection, typically it's KYC that needs editing
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (context) => const KycPage(),
-        ),
-      );
+      if (mounted) context.push('/auth/kyc');
     } catch (e) {
-      general_utils.showSnackbar(
-        context,
-        'Failed to load application data: $e',
-        general_utils.SnackBarType.error,
-      );
+      general_utils.showSnackbar(context, 'Failed to load application data', general_utils.SnackBarType.error);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Driver Sign In'),
-        backgroundColor: Colors.blue,
-        foregroundColor: Colors.white,
-      ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(32.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 40),
-              
-              // Logo/App Title
-              const Icon(
-                Icons.delivery_dining,
-                size: 80,
-                color: Colors.blue,
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Delivery Driver',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
+              const SizedBox(height: 60),
+              // Premium Icon
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withOpacity(0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.delivery_dining_rounded,
+                    size: 80,
+                    color: AppColors.primary,
+                  ),
                 ),
+              ),
+              const SizedBox(height: 32),
+              const Text(
+                'Gbewa Driver',
+                style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 8),
               const Text(
-                'Sign in to your driver account',
-                style: TextStyle(
-                  fontSize: 16,
-                  color: Colors.grey,
-                ),
+                'Sign in to continue your journey',
+                style: TextStyle(fontSize: 16, color: AppColors.textMedLight),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 48),
-
-              // Phone number field
-              TextFormField(
+              
+              // Phone Field
+              _buildTextField(
                 controller: _phoneNumberController,
-                decoration: const InputDecoration(
-                  labelText: 'Phone Number',
-                  prefixIcon: Icon(Icons.phone),
-                  border: OutlineInputBorder(),
-                ),
+                label: 'Phone Number',
+                icon: Icons.phone_android_rounded,
                 keyboardType: TextInputType.phone,
-                validator: _validatePhoneNumber,
               ),
-              const SizedBox(height: 16),
-
-              // Password field
-              TextFormField(
+              const SizedBox(height: 20),
+              
+              // Password Field
+              _buildTextField(
                 controller: _passwordController,
-                decoration: InputDecoration(
-                  labelText: 'Password',
-                  prefixIcon: const Icon(Icons.lock),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _isPasswordVisible ? Icons.visibility : Icons.visibility_off,
-                    ),
-                    onPressed: () {
-                      setState(() {
-                        _isPasswordVisible = !_isPasswordVisible;
-                      });
-                    },
-                  ),
-                  border: const OutlineInputBorder(),
-                ),
-                obscureText: !_isPasswordVisible,
-                validator: _validatePassword,
+                label: 'Password',
+                icon: Icons.lock_outline_rounded,
+                isPassword: true,
+                isPasswordVisible: _isPasswordVisible,
+                onToggleVisibility: () => setState(() => _isPasswordVisible = !_isPasswordVisible),
               ),
-              const SizedBox(height: 24),
-
-              // Sign in button
-              ElevatedButton(
+              
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () {},
+                  child: const Text('Forgot Password?', style: TextStyle(color: AppColors.primary)),
+                ),
+              ),
+              const SizedBox(height: 32),
+              
+              // Login Button
+              FilledButton(
                 onPressed: _isLoading ? null : _login,
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  backgroundColor: Colors.blue,
-                  foregroundColor: Colors.white,
-                ),
                 child: _isLoading
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                        ),
-                      )
-                    : const Text(
-                        'Sign In',
-                        style: TextStyle(fontSize: 16),
-                      ),
+                    ? const SizedBox(height: 24, width: 24, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Text('Sign In'),
               ),
-              const SizedBox(height: 24),
-
-              // Sign up option
+              
+              const SizedBox(height: 32),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Text('Don\'t have an account? '),
+                  const Text('New here?', style: TextStyle(color: AppColors.textMedLight)),
                   TextButton(
                     onPressed: widget.onTap,
-                    child: const Text('Register as Driver'),
+                    child: const Text('Create Account', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
                   ),
                 ],
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTextField({
+    required TextEditingController controller,
+    required String label,
+    required IconData icon,
+    bool isPassword = false,
+    bool isPasswordVisible = false,
+    VoidCallback? onToggleVisibility,
+    TextInputType? keyboardType,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardTheme.color,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: TextField(
+        controller: controller,
+        obscureText: isPassword && !isPasswordVisible,
+        keyboardType: keyboardType,
+        decoration: InputDecoration(
+          labelText: label,
+          prefixIcon: Icon(icon, color: AppColors.primary),
+          suffixIcon: isPassword 
+              ? IconButton(
+                  icon: Icon(isPasswordVisible ? Icons.visibility : Icons.visibility_off, color: Colors.grey),
+                  onPressed: onToggleVisibility,
+                )
+              : null,
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         ),
       ),
     );

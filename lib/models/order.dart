@@ -2,39 +2,45 @@ import 'package:flutter/material.dart';
 
 // Common order models shared across the app
 class Order {
-  final String id;
-  final String restaurantName;
+  final int id;
+  final String? customerId; // UUID
+  final String? driverId; // UUID
+  final String businessName; // Changed from restaurantName
   final String customerName;
   final String pickupAddress;
   final String deliveryAddress;
-  // final double orderValue;
   final double deliveryFee;
   final DateTime orderTime;
   final String? specialInstructions;
+  final String status;
 
   Order({
     required this.id,
-    required this.restaurantName,
+    this.customerId,
+    this.driverId,
+    required this.businessName,
     required this.customerName,
     required this.pickupAddress,
     required this.deliveryAddress,
-    // required this.orderValue,
     required this.deliveryFee,
     required this.orderTime,
     this.specialInstructions,
+    required this.status,
   });
 
   factory Order.fromJson(Map<String, dynamic> map) {
     return Order(
-      id: map['order_id'].toString(),
-      restaurantName: map['restaurant_name'] ?? 'Unknown Restaurant',
+      id: map['id'] ?? map['order_id'] ?? 0,
+      customerId: map['customer_id'],
+      driverId: map['driver_id'],
+      businessName: map['business_name'] ?? map['restaurant_name'] ?? 'Unknown Business',
       customerName: map['customer_name'] ?? 'Unknown Customer',
       pickupAddress: map['pickup_address'] ?? '',
       deliveryAddress: map['delivery_address'] ?? '',
-      // orderValue: double.tryParse(map['order_value'].toString()) ?? 0.0,
       deliveryFee: double.tryParse(map['delivery_fee'].toString()) ?? 0.0,
       orderTime: map['order_time'] != null ? DateTime.parse(map['order_time']) : DateTime.now(),
       specialInstructions: map['special_instructions'],
+      status: map['status'] ?? 'PENDING',
     );
   }
 }
@@ -44,40 +50,38 @@ class HistoryOrder extends Order {
   final DateTime? acceptedAt;
   final DateTime? pickedUpAt;
   final DateTime? deliveredAt;
-  final String status;
   final double? earnings;
   final double? tip;
   final int? rating;
   final String? customerFeedback;
+  final String? businessType; // RESTAURANT, RETAIL, PHARMACY
 
   HistoryOrder({
     required super.id,
-    required super.restaurantName,
+    required super.businessName,
     required super.customerName,
     required super.pickupAddress,
-    super.deliveryAddress = '', // Driver does not need this
-    // required super.orderValue,
+    super.deliveryAddress = '',
     required super.deliveryFee,
     required super.orderTime,
     super.specialInstructions,
+    required super.status,
     this.acceptedAt,
     this.pickedUpAt,
     this.deliveredAt,
-    required this.status,
     this.earnings,
     this.tip,
     this.rating,
     this.customerFeedback,
+    this.businessType,
   });
 
   factory HistoryOrder.fromJson(Map<String, dynamic> map) {
     return HistoryOrder(
-      id: map['id'].toString(),
-      restaurantName: map['restaurant_name'] ?? 'Unknown Restaurant',
+      id: map['id'] ?? map['order_id'] ?? 0,
+      businessName: map['business_name'] ?? map['restaurant_name'] ?? 'Unknown Business',
       customerName: map['customer_name'] ?? 'Unknown Customer',
       pickupAddress: map['pickup_address'] ?? '',
-      // deliveryAddress: map['delivery_address'] ?? '',
-      // orderValue: double.tryParse(map['order_value'].toString()) ?? 0.0,
       deliveryFee: double.tryParse(map['delivery_fee'].toString()) ?? 0.0,
       orderTime: map['order_time'] != null ? DateTime.parse(map['order_time']) : DateTime.now(),
       specialInstructions: map['special_instructions'],
@@ -89,6 +93,7 @@ class HistoryOrder extends Order {
       tip: double.tryParse(map['tip'].toString()),
       rating: int.tryParse(map['rating'].toString()),
       customerFeedback: map['customer_feedback'],
+      businessType: map['business_type'],
     );
   }
 
@@ -98,17 +103,19 @@ class HistoryOrder extends Order {
         return Colors.green;
       case 'cancelled':
         return Colors.red;
-      case 'in_progress':
-        return Colors.blue;
+      case 'on_the_way':
       case 'picked_up':
         return Colors.orange;
+      case 'assigned':
+      case 'preparing':
+        return Colors.blue;
       default:
         return Colors.grey;
     }
   }
 
   String get statusDisplayText {
-    switch (status) {
+    switch (status.toUpperCase()) {
       case 'DELIVERED':
         return 'Delivered';
       case 'CANCELLED':
@@ -117,14 +124,10 @@ class HistoryOrder extends Order {
         return 'On The Way';
       case 'PICKED_UP':
         return 'Picked Up';
-      case 'CANCELLED_BY_CUSTOMER':
-        return 'Cancelled by Customer';
-      case 'CANCELLED_BY_RESTAURANT':   
-        return 'Cancelled by Restaurant';
-      case 'CANCELLED_BY_SYSTEM':
-        return 'Cancelled by System';
+      case 'ASSIGNED':
+        return 'Assigned';
       default:
-        return 'Unknown';
+        return status;
     }
   }
 

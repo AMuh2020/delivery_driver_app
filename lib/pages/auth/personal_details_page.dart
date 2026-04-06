@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:go_router/go_router.dart';
 import 'package:delivery_driver_app/services/driver_registration_service.dart';
 import 'package:delivery_driver_app/utils/general_utils.dart' as general_utils;
-import 'package:delivery_driver_app/pages/auth/kyc_page.dart';
+import 'package:delivery_driver_app/utils/app_theme.dart';
 
 class PersonalDetailsPage extends StatefulWidget {
   const PersonalDetailsPage({super.key});
@@ -34,59 +35,13 @@ class _PersonalDetailsPageState extends State<PersonalDetailsPage> {
   }
 
   void _loadExistingData() {
-    // Load any existing data from storage
     final existingName = _registrationService.getFullName();
     final existingAddress = _registrationService.getAddress();
     final existingDob = _registrationService.getDateOfBirth();
     
-    if (existingName != null) {
-      _fullNameController.text = existingName;
-    }
-    if (existingAddress != null) {
-      _addressController.text = existingAddress;
-    }
-    if (existingDob != null) {
-      _selectedDateOfBirth = existingDob;
-    }
-  }
-
-  String? _validateFullName(String? value) {
-    if (value == null || value.trim().isEmpty) {
-      return 'Please enter your full name';
-    }
-    if (value.trim().length < 2) {
-      return 'Name must be at least 2 characters';
-    }
-    if (!RegExp(r'^[a-zA-Z\s]+$').hasMatch(value.trim())) {
-      return 'Name can only contain letters and spaces';
-    }
-    return null;
-  }
-
-  String? _validateAddress(String? value) {
-    if (value == null || value.trim().isEmpty) {
-      return 'Please enter your address';
-    }
-    if (value.trim().length < 10) {
-      return 'Please enter a complete address';
-    }
-    return null;
-  }
-
-  String? _validateDateOfBirth() {
-    if (_selectedDateOfBirth == null) {
-      return 'Please select your date of birth';
-    }
-    
-    final age = DateTime.now().difference(_selectedDateOfBirth!).inDays / 365;
-    if (age < 18) {
-      return 'You must be at least 18 years old';
-    }
-    if (age > 80) {
-      return 'Please enter a valid date of birth';
-    }
-    
-    return null;
+    if (existingName != null) _fullNameController.text = existingName;
+    if (existingAddress != null) _addressController.text = existingAddress;
+    if (existingDob != null) _selectedDateOfBirth = existingDob;
   }
 
   Future<void> _selectDateOfBirth() async {
@@ -94,35 +49,16 @@ class _PersonalDetailsPageState extends State<PersonalDetailsPage> {
       context: context,
       initialDate: _selectedDateOfBirth ?? DateTime(2000),
       firstDate: DateTime(1940),
-      lastDate: DateTime.now().subtract(const Duration(days: 6570)), // 18 years ago
-      helpText: 'Select Date of Birth',
-      confirmText: 'Confirm',
-      cancelText: 'Cancel',
+      lastDate: DateTime.now().subtract(const Duration(days: 6570)),
     );
     
-    if (picked != null && picked != _selectedDateOfBirth) {
-      setState(() {
-        _selectedDateOfBirth = picked;
-      });
-    }
+    if (picked != null) setState(() => _selectedDateOfBirth = picked);
   }
 
   Future<void> _savePersonalDetails() async {
-    if (!_formKey.currentState!.validate()) return;
-    
-    final dobError = _validateDateOfBirth();
-    if (dobError != null) {
-      general_utils.showSnackbar(
-        context,
-        dobError,
-        general_utils.SnackBarType.warning,
-      );
-      return;
-    }
+    if (!_formKey.currentState!.validate() || _selectedDateOfBirth == null) return;
 
-    setState(() {
-      _isLoading = true;
-    });
+    setState(() => _isLoading = true);
 
     try {
       final success = await _registrationService.registerStage2(
@@ -132,171 +68,104 @@ class _PersonalDetailsPageState extends State<PersonalDetailsPage> {
       );
 
       if (success && mounted) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (context) => const KycPage(),
-          ),
-        );
+        context.pushReplacement('/auth/kyc');
       }
     } catch (e) {
-      if (mounted) {
-        general_utils.showSnackbar(
-          context,
-          'Failed to save details: $e',
-          general_utils.SnackBarType.error,
-        );
-      }
+      if (mounted) general_utils.showSnackbar(context, 'Failed to save details: $e', general_utils.SnackBarType.error);
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Personal Details'),
-        backgroundColor: Colors.blue,
-        foregroundColor: Colors.white,
-      ),
+      appBar: AppBar(title: const Text('Personal Info')),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
+          padding: const EdgeInsets.all(32.0),
           child: Form(
             key: _formKey,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: 20),
-                
-                // Header
-                const Icon(
-                  Icons.person,
-                  size: 80,
-                  color: Colors.blue,
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.1), shape: BoxShape.circle),
+                  child: const Icon(Icons.person_outline_rounded, size: 60, color: AppColors.primary),
                 ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Personal Information',
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
+                const SizedBox(height: 32),
+                const Text('Tell us about you', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
-                const Text(
-                  'Please provide your personal details',
-                  style: TextStyle(
-                    fontSize: 16,
-                    color: Colors.grey,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 32),
-
-                // Full Name Field
-                TextFormField(
+                const Text('Help us verify your identity', style: TextStyle(color: AppColors.textMedLight)),
+                const SizedBox(height: 48),
+                
+                _buildTextField(
                   controller: _fullNameController,
-                  decoration: const InputDecoration(
-                    labelText: 'Full Name',
-                    prefixIcon: Icon(Icons.person_outline),
-                    border: OutlineInputBorder(),
-                    helperText: 'Enter your full name as it appears on your ID',
-                  ),
-                  textCapitalization: TextCapitalization.words,
-                  validator: _validateFullName,
+                  label: 'Full Name',
+                  icon: Icons.badge_outlined,
                 ),
-                const SizedBox(height: 16),
-
-                // Date of Birth Field
-                InkWell(
+                const SizedBox(height: 20),
+                
+                GestureDetector(
                   onTap: _selectDateOfBirth,
-                  child: InputDecorator(
-                    decoration: InputDecoration(
-                      labelText: 'Date of Birth',
-                      prefixIcon: const Icon(Icons.calendar_today),
-                      border: const OutlineInputBorder(),
-                      helperText: 'You must be at least 18 years old',
-                      errorText: _selectedDateOfBirth == null ? null : _validateDateOfBirth(),
+                  child: _buildTextField(
+                    controller: TextEditingController(
+                      text: _selectedDateOfBirth == null ? '' : DateFormat('MMMM dd, yyyy').format(_selectedDateOfBirth!)
                     ),
-                    child: Text(
-                      _selectedDateOfBirth == null
-                          ? 'Select your date of birth'
-                          : DateFormat('MMM dd, yyyy').format(_selectedDateOfBirth!),
-                      style: TextStyle(
-                        fontSize: 16,
-                        color: _selectedDateOfBirth == null ? Colors.grey : Colors.black,
-                      ),
-                    ),
+                    label: 'Date of Birth',
+                    icon: Icons.cake_outlined,
+                    enabled: false,
                   ),
                 ),
-                const SizedBox(height: 16),
-
-                // Address Field
-                TextFormField(
+                const SizedBox(height: 20),
+                
+                _buildTextField(
                   controller: _addressController,
-                  decoration: const InputDecoration(
-                    labelText: 'Residential Address',
-                    prefixIcon: Icon(Icons.location_on),
-                    border: OutlineInputBorder(),
-                    helperText: 'Enter your complete residential address',
-                  ),
+                  label: 'Residential Address',
+                  icon: Icons.home_work_outlined,
                   maxLines: 3,
-                  textCapitalization: TextCapitalization.words,
-                  validator: _validateAddress,
                 ),
-                const SizedBox(height: 32),
-
-                // Continue Button
-                ElevatedButton(
+                const SizedBox(height: 40),
+                
+                FilledButton(
                   onPressed: _isLoading ? null : _savePersonalDetails,
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    backgroundColor: Colors.blue,
-                    foregroundColor: Colors.white,
-                  ),
-                  child: _isLoading
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                          ),
-                        )
-                      : const Text(
-                          'Continue',
-                          style: TextStyle(fontSize: 16),
-                        ),
-                ),
-                const SizedBox(height: 16),
-
-                // Progress indicator
-                const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.check_circle, color: Colors.green, size: 16),
-                    SizedBox(width: 4),
-                    Text('Phone Verified', style: TextStyle(color: Colors.green, fontSize: 12)),
-                    SizedBox(width: 16),
-                    Icon(Icons.radio_button_checked, color: Colors.blue, size: 16),
-                    SizedBox(width: 4),
-                    Text('Personal Details', style: TextStyle(color: Colors.blue, fontSize: 12)),
-                    SizedBox(width: 16),
-                    Icon(Icons.radio_button_unchecked, color: Colors.grey, size: 16),
-                    SizedBox(width: 4),
-                    Text('Identity Verification', style: TextStyle(color: Colors.grey, fontSize: 12)),
-                  ],
+                  child: _isLoading 
+                    ? const SizedBox(height: 24, width: 24, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Text('Continue'),
                 ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildTextField({
+    required TextEditingController controller,
+    required String label,
+    required IconData icon,
+    int maxLines = 1,
+    bool enabled = true,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardTheme.color,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))],
+      ),
+      child: TextFormField(
+        controller: controller,
+        maxLines: maxLines,
+        enabled: enabled,
+        decoration: InputDecoration(
+          labelText: label,
+          prefixIcon: Icon(icon, color: AppColors.primary),
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        ),
+        validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
       ),
     );
   }

@@ -1,19 +1,19 @@
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+
 /// Address details data structure
 class AddressDetails {
   final String street;
   final String city;
   final String state;
-  final String zip;
-  final double longitude;
-  final double latitude;
+  final String postalCode;
+  final LatLng location;
 
   AddressDetails({
     required this.street,
     required this.city,
     required this.state,
-    required this.zip,
-    required this.longitude,
-    required this.latitude,
+    required this.postalCode,
+    required this.location,
   });
 
   factory AddressDetails.fromJson(Map<String, dynamic> json) {
@@ -21,9 +21,11 @@ class AddressDetails {
       street: json['street'] ?? '',
       city: json['city'] ?? '',
       state: json['state'] ?? '',
-      zip: json['zip'] ?? '',
-      longitude: (json['longitude'] ?? 0.0).toDouble(),
-      latitude: (json['latitude'] ?? 0.0).toDouble(),
+      postalCode: json['zip'] ?? '',
+      location: LatLng(
+        (json['latitude'] ?? 0.0).toDouble(),
+        (json['longitude'] ?? 0.0).toDouble(),
+      ),
     );
   }
 
@@ -32,11 +34,11 @@ class AddressDetails {
       'street': street,
       'city': city,
       'state': state,
-      'zip': zip,
-      'longitude': longitude,
-      'latitude': latitude,
+      'zip': postalCode,
+      'longitude': location.longitude,
+      'latitude': location.latitude,
     };
   }
 
-  String get fullAddress => '$street, $city, $state $zip';
+  String get fullAddress => '$street, $city, $state $postalCode';
 }

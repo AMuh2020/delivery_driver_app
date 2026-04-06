@@ -1,33 +1,51 @@
-import 'package:delivery_driver_app/models/customer_details.dart';
-import 'package:delivery_driver_app/models/restaurant_details.dart';
+import 'package:delivery_driver_app/models/address_details.dart';
+import 'package:delivery_driver_app/models/business_details.dart';
 
 /// Order assignment request data structure for incoming order requests
 class OrderAssignmentRequest {
   final String orderId;
-  final String deliveryFee;
+  final AddressDetails customerAddress;
+  final BusinessDetails business;
+  final String payout;
   final String pickupTimeEstimate;
   final String deliveryTimeEstimate;
-  final CustomerDetails customerDetails;
-  final RestaurantDetails restaurantDetails;
+  final String distance;
+  final int numberOfItems;
 
   OrderAssignmentRequest({
     required this.orderId,
-    required this.deliveryFee,
+    required this.customerAddress,
+    required this.business,
+    required this.payout,
     required this.pickupTimeEstimate,
     required this.deliveryTimeEstimate,
-    required this.customerDetails,
-    required this.restaurantDetails,
+    required this.distance,
+    required this.numberOfItems,
   });
 
   factory OrderAssignmentRequest.fromJson(Map<String, dynamic> json) {
-    print('OrderAssignmentRequest.fromJson: $json');
     return OrderAssignmentRequest(
       orderId: json['orderId'] ?? '',
-      deliveryFee: json['deliveryFee'] ?? '0.00',
+      customerAddress: AddressDetails.fromJson(json['customerAddress'] ?? {}),
+      business: BusinessDetails.fromJson(json), // BusinessDetails.fromJson handles old and new naming
+      payout: json['payout'].toString(),
       pickupTimeEstimate: json['pickupTimeEstimate'] ?? '',
       deliveryTimeEstimate: json['deliveryTimeEstimate'] ?? '',
-      customerDetails: CustomerDetails.fromJson(json['customerDetails'] ?? {}),
-      restaurantDetails: RestaurantDetails.fromJson(json['restaurantDetails'] ?? {}),
+      distance: json['distance'] ?? '0.00',
+      numberOfItems: json['numberOfItems'] ?? 0,
     );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'orderId': orderId,
+      'customerAddress': customerAddress.toJson(),
+      ...business.toJson(),
+      'payout': payout,
+      'pickupTimeEstimate': pickupTimeEstimate,
+      'deliveryTimeEstimate': deliveryTimeEstimate,
+      'distance': distance,
+      'numberOfItems': numberOfItems,
+    };
   }
 }

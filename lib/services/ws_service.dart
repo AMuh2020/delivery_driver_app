@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:web_socket_channel/io.dart';
+import 'package:flutter_background_service/flutter_background_service.dart';
 import 'location_service.dart';
 import 'shared_preferences_service.dart';
 import 'package:delivery_driver_app/globals.dart' as globals;
@@ -19,9 +20,9 @@ enum WebSocketState {
 
 /// Driver status based on new communication flow
 enum DriverStatus {
-  offline,      // Driver is not available for deliveries
-  available,    // Driver is online and ready to receive orders
-  onAssignment, // Driver is currently assigned to an order
+  offline,      // Driver is not available for deliveries (OFFLINE)
+  available,    // Driver is online and ready to receive orders (AVAILABLE)
+  onAssignment, // Driver is currently assigned to an order (ON_ORDER_ASSIGN)
 }
 
 /// New WebSocket service implementing the overhauled communication flow
@@ -48,8 +49,9 @@ enum DriverStatus {
 class WsService {
   static final WsService _instance = WsService._internal();
   factory WsService() => _instance;
-  WsService._internal();
-
+  // Isolate state
+  bool _isBackground = false;
+  
   // WebSocket connection
   WebSocketChannel? _channel;
   
@@ -111,21 +113,95 @@ class WsService {
       StreamController<Map<String, dynamic>>.broadcast();
   Stream<Map<String, dynamic>> get notificationStream => _notificationController.stream;
 
+  WsService._internal() {
+    // Listen for background service events in the foreground
+    _setupBackgroundListeners();
+  }
+
+  void setIsBackground(bool value) {
+    _isBackground = value;
+    print('[NEW_WS] Service set as background: $value');
+  }
+
+  void _setupBackgroundListeners() {
+    final service = FlutterBackgroundService();
+    
+    service.on('onStateChanged').listen((event) {
+      if (!_isBackground && event != null) {
+        final stateIndex = event['state'] as int;
+        _state = WebSocketState.values[stateIndex];
+        _stateController.add(_state);
+      }
+    });
+
+    service.on('onDriverStatusChanged').listen((event) {
+      if (!_isBackground && event != null) {
+        final statusIndex = event['status'] as int;
+        _driverStatus = DriverStatus.values[statusIndex];
+        _driverStatusController.add(_driverStatus);
+      }
+    });
+
+    service.on('onAssignmentChanged').listen((event) {
+      if (!_isBackground) {
+        if (event == null) {
+          _currentAssignment = null;
+        } else {
+          _currentAssignment = CurrentAssignment.fromJson(event);
+        }
+        _assignmentController.add(_currentAssignment);
+      }
+    });
+
+    service.on('onOrderAssignmentRequest').listen((event) {
+      if (!_isBackground && event != null) {
+        _orderAssignmentController.add(OrderAssignmentRequest.fromJson(event));
+      }
+    });
+
+    service.on('onNotification').listen((event) {
+      if (!_isBackground && event != null) {
+        _notificationController.add(event);
+      }
+    });
+
+    service.on('onError').listen((event) {
+      if (!_isBackground && event != null) {
+        _errorController.add(event['error'].toString());
+      }
+    });
+  }
+
   // Getters
   DriverStatus get driverStatus => _driverStatus;
   CurrentAssignment? get currentAssignment => _currentAssignment;
   WebSocketState get currentState => _state;
   bool get isConnected => _state == WebSocketState.connected;
+  bool get isConnecting => _state == WebSocketState.connecting;
+  bool get isReconnecting => _state == WebSocketState.reconnecting;
+  bool get hasFailedPermanently => _state == WebSocketState.failed;
   bool get isOnAssignment => _driverStatus == DriverStatus.onAssignment;
   bool get isAvailable => _driverStatus == DriverStatus.available;
   bool get isOffline => _driverStatus == DriverStatus.offline;
   int get reconnectAttempts => _reconnectAttempts;
+  int get maxReconnectAttempts => _maxReconnectAttempts;
 
   /// PHASE 1: Initial Connection & Status Check
   /// Start the WebSocket connection and handle driver state restoration
   Future<void> connect() async {
-    print('[NEW_WS] Starting connection process...');
+    print('[NEW_WS] Starting connection process (isBackground: $_isBackground)...');
     
+    if (!_isBackground) {
+      // If in foreground, just signal the background service to start
+      final service = FlutterBackgroundService();
+      final isRunning = await service.isRunning();
+      if (!isRunning) {
+        await service.startService();
+      }
+      service.invoke('startService');
+      return;
+    }
+
     if (_state == WebSocketState.connecting || _state == WebSocketState.connected) {
       print('[NEW_WS] Already connecting or connected, skipping');
       return;
@@ -139,7 +215,12 @@ class WsService {
     }
     
     _manuallyDisconnected = false;
-    _reconnectAttempts = 0;
+    
+    // Only reset reconnect attempts if this is a fresh manual connection
+    if (_state == WebSocketState.disconnected || _state == WebSocketState.failed) {
+      _reconnectAttempts = 0;
+    }
+    
     _setState(WebSocketState.connecting);
     
     await _attemptConnection();
@@ -170,6 +251,17 @@ class WsService {
     _cleanup();
   }
 
+  /// Stop all reconnection attempts (useful for debugging or when network is definitely down)
+  void stopReconnection() {
+    print('[NEW_WS] Stopping all reconnection attempts');
+    _manuallyDisconnected = true;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    if (_state == WebSocketState.reconnecting || _state == WebSocketState.connecting) {
+      _setState(WebSocketState.failed);
+    }
+  }
+
   /// Attempt to establish WebSocket connection
   Future<void> _attemptConnection() async {
     final String? authToken = _prefs.getString('auth_token');
@@ -198,14 +290,17 @@ class WsService {
         onDone: _onConnectionClosed,
       );
       
-      // Connection successful
-      _reconnectAttempts = 0;
+      // Connection successful - only reset counter after successful connection
       _setState(WebSocketState.connected);
       print('[NEW_WS] WebSocket connected successfully');
+      _reconnectAttempts = 0; // Reset only after successful connection
       
       // Phase 1: Server will immediately send driver state restoration
       // No need to send anything - server handles this automatically
       
+    } on WebSocketChannelException catch (e) {
+      print('[NEW_WS] WebSocketChannelException: $e');
+      _onConnectionFailed('WebSocket connection error: ${e.message ?? e.toString()}');
     } catch (e) {
       print('[NEW_WS] Connection failed: $e');
       _onConnectionFailed('Connection failed: $e');
@@ -308,6 +403,10 @@ class WsService {
         
         print('[NEW_WS] Driver restored to AVAILABLE status');
       }
+
+      if (_isBackground) {
+        FlutterBackgroundService().invoke('onAssignmentChanged', _currentAssignment?.toJson());
+      }
       
     } catch (e) {
       print('[NEW_WS] Error handling state restore: $e');
@@ -330,7 +429,7 @@ class WsService {
           _startLocationUpdates();
           break;
           
-        case 'ON_ASSIGNMENT':
+        case 'ON_ORDER_ASSIGN': // Updated to match schema
           _setDriverStatus(DriverStatus.onAssignment);
           _startLocationUpdates();
           break;
@@ -354,10 +453,17 @@ class WsService {
     try {
       // Parse order assignment request
       final orderRequest = OrderAssignmentRequest.fromJson(payload);
-      
+      print('${orderRequest.orderId}');
+      print(orderRequest.restaurantName);
+      print(orderRequest.restaurantPhone);
+      print(orderRequest);
       // Forward to UI for display
       _orderAssignmentController.add(orderRequest);
       
+      if (_isBackground) {
+        FlutterBackgroundService().invoke('onOrderAssignmentRequest', orderRequest.toJson());
+      }
+
       print('[NEW_WS] Order assignment request forwarded to UI: ${orderRequest.orderId}');
       
     } catch (e) {
@@ -380,6 +486,10 @@ class WsService {
       // Notify UI about new assignment
       _assignmentController.add(_currentAssignment);
       
+      if (_isBackground) {
+        FlutterBackgroundService().invoke('onAssignmentChanged', _currentAssignment?.toJson());
+      }
+
       print('[NEW_WS] Assignment created from ORDER_ACCEPTED_DETAILS: ${_currentAssignment!.orderId}, phase: ${_currentAssignment!.phase}');
       
     } catch (e) {
@@ -432,10 +542,15 @@ class WsService {
     }
     
     // Send success notification to UI
-    _notificationController.add({
+    final notification = {
       'type': 'SUCCESS',
       'message': message,
-    });
+    };
+    _notificationController.add(notification);
+
+    if (_isBackground) {
+      FlutterBackgroundService().invoke('onNotification', notification);
+    }
   }
 
   /// Handle acknowledgment error responses
@@ -452,6 +567,10 @@ class WsService {
     
     // Send error notification to UI
     _errorController.add(error);
+
+    if (_isBackground) {
+      FlutterBackgroundService().invoke('onError', {'error': error});
+    }
   }
 
   /// Handle driver force offline
@@ -478,7 +597,12 @@ class WsService {
 
   /// PHASE 2: Accept an order assignment
   Future<void> acceptOrder(String orderId) async {
-    print('[NEW_WS] Accepting order: $orderId');
+    print('[NEW_WS] Accepting order: $orderId (isBackground: $_isBackground)');
+    
+    if (!_isBackground) {
+      FlutterBackgroundService().invoke('acceptOrder', {'orderId': orderId});
+      return;
+    }
     
     try {
       final requestId = _generateRequestId();
@@ -509,7 +633,12 @@ class WsService {
 
   /// PHASE 2: Reject an order assignment
   Future<void> rejectOrder(String orderId, {String? reason}) async {
-    print('[NEW_WS] Rejecting order: $orderId, reason: $reason');
+    print('[NEW_WS] Rejecting order: $orderId, reason: $reason (isBackground: $_isBackground)');
+    
+    if (!_isBackground) {
+      FlutterBackgroundService().invoke('rejectOrder', {'orderId': orderId, 'reason': reason});
+      return;
+    }
     
     try {
       final requestId = _generateRequestId();
@@ -541,7 +670,12 @@ class WsService {
 
   /// PHASE 3: Confirm order pickup
   Future<void> confirmOrderPickup(String orderId) async {
-    print('[NEW_WS] Confirming order pickup: $orderId');
+    print('[NEW_WS] Confirming order pickup: $orderId (isBackground: $_isBackground)');
+    
+    if (!_isBackground) {
+      FlutterBackgroundService().invoke('confirmOrderPickup', {'orderId': orderId});
+      return;
+    }
     
     try {
       final requestId = _generateRequestId();
@@ -580,7 +714,12 @@ class WsService {
 
   /// PHASE 4: Complete delivery
   Future<void> completeDelivery(String orderId, String confirmationCode) async {
-    print('[NEW_WS] Completing delivery: $orderId, code: $confirmationCode');
+    print('[NEW_WS] Completing delivery: $orderId, code: $confirmationCode (isBackground: $_isBackground)');
+    
+    if (!_isBackground) {
+      FlutterBackgroundService().invoke('completeDelivery', {'orderId': orderId, 'confirmationCode': confirmationCode});
+      return;
+    }
     
     try {
       final requestId = _generateRequestId();
@@ -610,6 +749,46 @@ class WsService {
     } catch (e) {
       print('[NEW_WS] Failed to complete delivery: $e');
       _errorController.add('Failed to complete delivery: $e');
+      rethrow;
+    }
+  }
+
+  /// Manually update driver status (AVAILABLE or OFFLINE)
+  Future<void> updateDriverStatus(DriverStatus status) async {
+    print('[NEW_WS] Manually updating driver status to: $status (isBackground: $_isBackground)');
+
+    if (status == DriverStatus.onAssignment) {
+      throw Exception('Cannot manually set status to onAssignment');
+    }
+
+    if (!_isBackground) {
+      FlutterBackgroundService().invoke('updateDriverStatus', {'status': status.index});
+      return;
+    }
+
+    try {
+      final requestId = _generateRequestId();
+      final statusString = status == DriverStatus.available ? 'AVAILABLE' : 'OFFLINE';
+
+      final message = {
+        'messageType': 'DRIVER_STATUS_UPDATE',
+        'payload': {
+          'status': statusString,
+          'driverId': _userId,
+        },
+        'requestId': requestId,
+      };
+
+      // Send message and wait for acknowledgment
+      final response = await _sendRequestMessage(message, requestId);
+      
+      print('[NEW_WS] Driver status updated successfully on server: $response');
+      
+      // Local state update happens when server sends back DRIVER_STATUS_UPDATE confirmation
+      
+    } catch (e) {
+      print('[NEW_WS] Failed to update driver status: $e');
+      _errorController.add('Failed to update driver status: $e');
       rethrow;
     }
   }
@@ -668,14 +847,14 @@ class WsService {
     try {
       final position = await _locationService.getCurrentLocation();
       
+      final requestId = _generateRequestId();
       final message = {
         'messageType': 'DRIVER_LOCATION_UPDATE',
         'payload': {
-          'driverId': _userId,
           'latitude': position.latitude,
           'longitude': position.longitude,
-          'timestamp': DateTime.now().toIso8601String(),
         },
+        'requestId': requestId,
       };
       
       _sendMessage(message);
@@ -732,10 +911,43 @@ class WsService {
     return '${_userId}_${++_messageIdCounter}_${DateTime.now().millisecondsSinceEpoch}';
   }
 
+  /// Check if an error is recoverable (should attempt reconnection)
+  bool _isRecoverableError(dynamic error) {
+    if (error is WebSocketChannelException) {
+      // Network errors are usually recoverable
+      final message = error.message?.toLowerCase() ?? '';
+      return message.contains('network') || 
+             message.contains('connection') ||
+             message.contains('timeout') ||
+             message.contains('unreachable');
+    }
+    
+    // Generic errors might be recoverable
+    final errorString = error.toString().toLowerCase();
+    return errorString.contains('connection') ||
+           errorString.contains('network') ||
+           errorString.contains('timeout');
+  }
+
   /// Handle WebSocket errors
   void _onError(dynamic error) {
     print('[NEW_WS] WebSocket error: $error');
-    _onConnectionFailed('WebSocket error: $error');
+    
+    if (error is WebSocketChannelException) {
+      print('[NEW_WS] WebSocketChannelException details: ${error.message}');
+      
+      if (_isRecoverableError(error)) {
+        _onConnectionFailed('WebSocket channel error (will retry): ${error.message ?? error.toString()}');
+      } else {
+        // Non-recoverable error - don't retry
+        print('[NEW_WS] Non-recoverable WebSocket error, stopping reconnection');
+        _setState(WebSocketState.failed);
+        _cleanup();
+        _errorController.add('WebSocket channel error (fatal): ${error.message ?? error.toString()}');
+      }
+    } else {
+      _onConnectionFailed('WebSocket error: $error');
+    }
   }
 
   /// Handle connection closed by server
@@ -759,12 +971,16 @@ class WsService {
     _errorController.add(error);
     
     if (_state == WebSocketState.connecting) {
-      // Initial connection failed
-      _setState(WebSocketState.failed);
-      _cleanup();
+      // Initial connection failed - schedule reconnection attempt
+      _setState(WebSocketState.reconnecting);
+      _scheduleReconnect();
     } else if (_state == WebSocketState.reconnecting) {
       // Reconnection failed - schedule another attempt
       _scheduleReconnect();
+    } else {
+      // Connection failed in other states - stop trying
+      _setState(WebSocketState.failed);
+      _cleanup();
     }
   }
 
@@ -778,19 +994,22 @@ class WsService {
     }
     
     if (_reconnectAttempts >= _maxReconnectAttempts) {
-      print('[NEW_WS] Max reconnection attempts reached - giving up');
+      print('[NEW_WS] Max reconnection attempts ($_maxReconnectAttempts) reached - giving up');
       _setState(WebSocketState.failed);
       _cleanup();
+      _errorController.add('Max reconnection attempts reached. Please check your internet connection and try connecting manually.');
       return;
     }
     
     _reconnectAttempts++;
-    print('[NEW_WS] Scheduling reconnection attempt $_reconnectAttempts/$_maxReconnectAttempts');
+    print('[NEW_WS] Scheduling reconnection attempt $_reconnectAttempts/$_maxReconnectAttempts in ${_reconnectDelay.inSeconds} seconds');
     
     _reconnectTimer = Timer(_reconnectDelay, () {
       if (_state == WebSocketState.reconnecting && !_manuallyDisconnected) {
-        print('[NEW_WS] Attempting to reconnect...');
+        print('[NEW_WS] Executing reconnection attempt $_reconnectAttempts/$_maxReconnectAttempts');
         _attemptConnection();
+      } else {
+        print('[NEW_WS] Reconnection attempt cancelled - state: $_state, manual disconnect: $_manuallyDisconnected');
       }
     });
   }
@@ -802,6 +1021,10 @@ class WsService {
       _state = newState;
       _stateController.add(_state);
       print('[NEW_WS] State changed: $oldState -> $_state');
+
+      if (_isBackground) {
+        FlutterBackgroundService().invoke('onStateChanged', {'state': newState.index});
+      }
     }
   }
 
@@ -812,6 +1035,10 @@ class WsService {
       _driverStatus = newStatus;
       _driverStatusController.add(_driverStatus);
       print('[NEW_WS] Driver status changed: $oldStatus -> $_driverStatus');
+
+      if (_isBackground) {
+        FlutterBackgroundService().invoke('onDriverStatusChanged', {'status': newStatus.index});
+      }
     }
   }
 
@@ -878,9 +1105,13 @@ class WsService {
   /// Send ping message to verify connection
   void _sendPing() {
     try {
+      final requestId = _generateRequestId();
       final pingMessage = {
         'messageType': 'PING',
-        'timestamp': DateTime.now().toIso8601String(),
+        'payload': {
+          'timestamp': DateTime.now().toIso8601String(),
+        },
+        'requestId': requestId,
       };
       _sendMessage(pingMessage);
     } catch (e) {

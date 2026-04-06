@@ -25,25 +25,47 @@ class AuthApiService {
   final SharedPreferencesService _prefs = SharedPreferencesService();
 
   // Login with identifier (phone number) and password
-  Future<Map<String, dynamic>> login(String identifier, String password) async {
+  Future<Map<String, dynamic>> login(bool isTokenLogin, {Map<String, String>? credentials}) async {
     final fcmToken = _prefs.getString('fcm_token');
     print('Normal login, sending FCM token: $fcmToken');
-    print('_baseUrl/api/users/sign-in/ $_baseUrl/api/users/sign-in/');
+    print('Logging in with identifier: ${credentials?['identifier']}');
+    print("base url $_baseUrl");
+    Map<String, dynamic> data;
+    String? authToken;
+    if (isTokenLogin) {
+      authToken = _prefs.getString('auth_token');
+      data = {
+        'fcm_token': fcmToken,
+      };
+    } else {
+      data = {
+        'identifier': credentials?['identifier'],
+        'password': credentials?['password'],
+        'user_type': 'driver',
+        'fcm_token': fcmToken ?? '',
+      };
+    }
     try {
       final response = await http.post(
         Uri.parse('$_baseUrl/api/users/sign-in/'),
         headers: <String, String>{
           'Content-Type': 'application/json; charset=UTF-8',
+          if (isTokenLogin && authToken != null)
+            'Authorization': 'Token $authToken',
         },
-        body: jsonEncode(<String, String?>{
-          'identifier': identifier,
-          'password': password,
-          'user_type': 'driver',
-          'fcm_token': fcmToken,
-        }),
+        body: jsonEncode(data),
       ).timeout(const Duration(seconds: 5));
       final responseData = jsonDecode(response.body);
       print('response body ${response.body}');
+      // FIREBASE LOG LOGIN RESPONSE
+      // await FirebaseAnalytics.instance.logEvent(
+      //   name: 'login_attempt',
+      //   parameters: {
+      //     'identifier': credentials?['identifier'] ?? 'token_login',
+      //     'status_code': response.statusCode,
+      //     'response': response.body,
+      //   },
+      // );
       if (response.statusCode == 200) {
         await auth_utils.setUserDetails(_prefs, responseData);
         return responseData;
@@ -52,6 +74,13 @@ class AuthApiService {
           print('Invalid credentials');
           throw InvalidCredentialsException('Your phone number or password is incorrect');
         } else {
+          // await logLoginError(
+          // isTokenLogin ? authToken! : credentials?['identifier'] ?? 'unknown',
+          //   'Login failed with status code ${response.statusCode}',
+          //   {
+          //     'response_data': responseData,
+          //   },
+          // );
           throw AuthException('Authentication failed: ${responseData['detail'] ?? 'Unknown error'}');
         }
       }
@@ -61,8 +90,10 @@ class AuthApiService {
       throw NetworkException('Connection timed out');
     } catch (e) {
       if (e is AuthException) {
+        print("rethrowing auth exception");
         rethrow; // Re-throw known auth exceptions
       } else {
+        print("rethrowing unknown exception");
         throw Exception('An error occurred: ${e.toString()}'); // Handle other exceptions
       }
     }
@@ -137,12 +168,13 @@ class AuthApiService {
   Future<void> requestOtp(String phoneNumber) async {
     try {
       final response = await http.post(
-        Uri.parse('$_baseUrl/api/request-otp/'),
+        Uri.parse('$_baseUrl/api/users/otp/'),
         headers: <String, String>{
           'Content-Type': 'application/json; charset=UTF-8',
         },
         body: jsonEncode(<String, String>{
           'phone_number': phoneNumber,
+          'action': 'send',
         }),
       );
 
@@ -164,13 +196,14 @@ class AuthApiService {
   Future<void> verifyOtp(String otp, String phoneNumber) async {
     try {
       final response = await http.post(
-        Uri.parse('$_baseUrl/api/verify-otp/'),
+        Uri.parse('$_baseUrl/api/users/otp/'),
         headers: <String, String>{
           'Content-Type': 'application/json; charset=UTF-8',
         },
         body: jsonEncode(<String, String>{
           'phone_number': phoneNumber,
           'otp': otp,
+          'action': 'verify',
         }),
       );
 
@@ -209,7 +242,7 @@ class AuthApiService {
           'phone_number': phoneNumber,
           'password': password,
           'fcm_token': fcmToken,
-          'user_type': 'customer',
+          'user_type': 'DRIVER', // Fixed case to match schema
         }),
       );
       print("response body ${response.body}");

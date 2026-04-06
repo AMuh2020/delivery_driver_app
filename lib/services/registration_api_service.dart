@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
+import 'package:delivery_driver_app/globals.dart' as globals;
 
 class ApiException implements Exception {
   final String message;
@@ -13,7 +14,7 @@ class ApiException implements Exception {
 }
 
 class RegistrationApiService {
-  static const String baseUrl = 'https://api.yourdomain.com/driver';
+  final String baseUrl = '${globals.serverUrl}/api/users';
   
   // Check registration status for a phone number
   Future<Map<String, dynamic>> checkRegistrationStatus(String phoneNumber) async {
@@ -75,13 +76,14 @@ class RegistrationApiService {
     required String otp,
   }) async {
     try {
-      final uri = Uri.parse('$baseUrl/sign-up/verify-otp/');
+      final uri = Uri.parse('$baseUrl/otp/');
       final response = await http.post(
         uri,
         headers: {'Content-Type': 'application/json'},
         body: json.encode({
           'phone_number': phoneNumber,
           'otp': otp,
+          'action': 'verify',
         }),
       );
       

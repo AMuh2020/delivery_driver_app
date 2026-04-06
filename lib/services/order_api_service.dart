@@ -29,44 +29,38 @@ class OrderApiService {
   }
 
   // Accept an order
-  // Future<Map<String, dynamic>> acceptOrder(String orderId) async {
-  //   try {
-  //     final response = await http.post(
-  //       Uri.parse('$_baseUrl/api/orders/$orderId/accept/'),
-  //       headers: _getAuthHeaders(),
-  //       body: jsonEncode({
-  //         'driver_id': _prefs.getInt('driver_id'),
-  //         'accepted_at': DateTime.now().toIso8601String(),
-  //       }),
-  //     );
-  //     print('Accepting order response: ${response.body}');
-  //     final responseData = jsonDecode(response.body);
+  Future<Map<String, dynamic>> acceptOrder(int orderId) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$_baseUrl/api/orders/$orderId/accept/'), // Assuming this logic remains
+        headers: _getAuthHeaders(),
+        body: jsonEncode({
+          'driver_id': _prefs.getString('user_id'), // UUID is a string
+          'accepted_at': DateTime.now().toIso8601String(),
+        }),
+      );
+      final responseData = jsonDecode(response.body);
       
-  //     print('Response data: $responseData');
-  //     if (response.statusCode == 200) {
-  //       // Store the accepted order ID for location tracking
-  //       await _prefs.setInt('current_order_id', int.parse(orderId));
-  //       return {
-  //         'success': true,
-  //         'message': 'Order accepted successfully',
-  //         'data': responseData,
-  //       };
-  //     } else {
-  //       return {
-  //         'success': false,
-  //         'message': responseData['message'] ?? 'Failed to accept order',
-  //         'error': responseData,
-  //       };
-  //     }
-  //   } catch (e) {
-  //     print('Error accepting order: $e');
-  //     return {
-  //       'success': false,
-  //       'message': 'Network error occurred',
-  //       'error': e.toString(),
-  //     };
-  //   }
-  // }
+      if (response.statusCode == 200) {
+        await _prefs.setInt('current_order_id', orderId);
+        return {
+          'success': true,
+          'message': 'Order accepted successfully',
+          'data': responseData,
+        };
+      } else {
+        return {
+          'success': false,
+          'message': responseData['message'] ?? 'Failed to accept order',
+        };
+      }
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Network error occurred',
+      };
+    }
+  }
 
   // Decline an order
   // Future<Map<String, dynamic>> declineOrder(String orderId, {String? reason}) async {
@@ -107,36 +101,21 @@ class OrderApiService {
   // }
 
   // Get order details
-  // Future<Map<String, dynamic>> getOrderDetails(String orderId) async {
-  //   try {
-  //     final response = await http.get(
-  //       Uri.parse('$_baseUrl/api/orders/$orderId/'),
-  //       headers: _getAuthHeaders(),
-  //     );
+  Future<Order?> getOrderDetails(int orderId) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$_baseUrl/api/orders/$orderId/'),
+        headers: _getAuthHeaders(),
+      );
 
-  //     final responseData = jsonDecode(response.body);
-      
-  //     if (response.statusCode == 200) {
-  //       return {
-  //         'success': true,
-  //         'data': responseData,
-  //       };
-  //     } else {
-  //       return {
-  //         'success': false,
-  //         'message': responseData['message'] ?? 'Failed to get order details',
-  //         'error': responseData,
-  //       };
-  //     }
-  //   } catch (e) {
-  //     print('Error getting order details: $e');
-  //     return {
-  //       'success': false,
-  //       'message': 'Network error occurred',
-  //       'error': e.toString(),
-  //     };
-  //   }
-  // }
+      if (response.statusCode == 200) {
+        return Order.fromJson(jsonDecode(response.body));
+      }
+    } catch (e) {
+      print('Error getting order details: $e');
+    }
+    return null;
+  }
 
   // Update order status (picked up, delivered, etc.)
   // Future<Map<String, dynamic>> updateOrderStatus(String orderId, String status) async {

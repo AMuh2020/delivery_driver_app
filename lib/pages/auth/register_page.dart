@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:delivery_driver_app/services/driver_registration_service.dart';
 import 'package:delivery_driver_app/utils/general_utils.dart' as general_utils;
-import 'package:delivery_driver_app/pages/auth/otp_verification_page.dart';
+import 'package:delivery_driver_app/utils/app_theme.dart';
 
 class RegisterPage extends StatefulWidget {
   final VoidCallback? onTap;
@@ -79,11 +80,7 @@ class _RegisterPageState extends State<RegisterPage> {
       _navigateToStage(nextStage);
     } catch (e) {
       if (mounted) {
-        general_utils.showSnackbar(
-          context,
-          'Failed to continue registration: $e',
-          general_utils.SnackBarType.error,
-        );
+        general_utils.showSnackbar(context, 'Failed to continue: $e', general_utils.SnackBarType.error);
       }
     }
   }
@@ -91,100 +88,34 @@ class _RegisterPageState extends State<RegisterPage> {
   void _navigateToStage(String stage) {
     switch (stage) {
       case 'otp_verification':
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (context) => OtpVerificationPage(
-              phoneNumber: _registrationService.getPhoneNumber() ?? '',
-            ),
-          ),
-        );
+        context.push('/auth/otp', extra: _registrationService.getPhoneNumber());
         break;
       case 'personal_details':
-        Navigator.of(context).pushNamed('/registration/personal-details');
+        context.push('/auth/personal-details');
         break;
       case 'kyc':
-        Navigator.of(context).pushNamed('/registration/kyc');
+        context.push('/auth/kyc');
         break;
     }
-  }
-
-  String? _validatePhoneNumber(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Please enter your phone number';
-    }
-    // Basic phone number validation
-    if (!RegExp(r'^\+?[\d\s\-\(\)]+$').hasMatch(value)) {
-      return 'Please enter a valid phone number';
-    }
-    if (value.replaceAll(RegExp(r'[\s\-\(\)]'), '').length < 10) {
-      return 'Phone number must be at least 10 digits';
-    }
-    return null;
-  }
-
-  String? _validatePassword(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Please enter a password';
-    }
-    if (value.length < 6) {
-      return 'Password must be at least 6 characters';
-    }
-    if (!RegExp(r'^(?=.*[a-zA-Z])(?=.*\d)').hasMatch(value)) {
-      return 'Password must contain both letters and numbers';
-    }
-    return null;
-  }
-
-  String? _validateConfirmPassword(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Please confirm your password';
-    }
-    if (value != _passwordController.text) {
-      return 'Passwords do not match';
-    }
-    return null;
   }
 
   Future<void> _register() async {
     if (!_formKey.currentState!.validate()) return;
-    
     if (!_termsAccepted) {
-      general_utils.showSnackbar(
-        context,
-        'Please accept the terms and conditions',
-        general_utils.SnackBarType.warning,
-      );
+      general_utils.showSnackbar(context, 'Please accept the terms', general_utils.SnackBarType.warning);
       return;
     }
 
-    setState(() {
-      _isLoading = true;
-    });
+    setState(() => _isLoading = true);
 
     try {
-      // Check registration status first
       final status = await _registrationService.checkRegistrationStatus(_phoneController.text.trim());
       
       if (status == 'registered') {
-        general_utils.showSnackbar(
-          context,
-          'Phone number already registered. Please sign in.',
-          general_utils.SnackBarType.warning,
-        );
+        general_utils.showSnackbar(context, 'Phone already registered. Please sign in.', general_utils.SnackBarType.warning);
         return;
       }
 
-      if (status == 'pending_otp_verification') {
-        _showContinueOtpDialog();
-        return;
-      }
-
-      if (status == 'incomplete') {
-        _showContinueIncompleteDialog();
-        return;
-      }
-
-      // Proceed with new registration
       final success = await _registrationService.registerStage1(
         phoneNumber: _phoneController.text.trim(),
         password: _passwordController.text,
@@ -192,291 +123,94 @@ class _RegisterPageState extends State<RegisterPage> {
       );
 
       if (success && mounted) {
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (context) => OtpVerificationPage(
-              phoneNumber: _phoneController.text.trim(),
-            ),
-          ),
-        );
+        context.push('/auth/otp', extra: _phoneController.text.trim());
       }
     } catch (e) {
-      if (mounted) {
-        general_utils.showSnackbar(
-          context,
-          'Registration failed: $e',
-          general_utils.SnackBarType.error,
-        );
-      }
+      if (mounted) general_utils.showSnackbar(context, 'Registration failed: $e', general_utils.SnackBarType.error);
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    }
-  }
-
-  void _showContinueOtpDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Verification Pending'),
-        content: const Text('This phone number is awaiting verification. Continue with existing verification or start new?'),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              // Start new registration (this will override existing)
-              _registerNew();
-            },
-            child: const Text('Start New'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (context) => OtpVerificationPage(
-                    phoneNumber: _phoneController.text.trim(),
-                  ),
-                ),
-              );
-            },
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showContinueIncompleteDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Incomplete Application'),
-        content: const Text('An incomplete application exists for this phone number. Continue from where you left off or start fresh?'),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              _registerNew();
-            },
-            child: const Text('Start New'),
-          ),
-          TextButton(
-            onPressed: () async {
-              Navigator.of(context).pop();
-              try {
-                final success = await _registrationService.continueExistingRegistration(_phoneController.text.trim());
-                if (success) {
-                  final nextStage = await _registrationService.getNextStage();
-                  _navigateToStage(nextStage);
-                }
-              } catch (e) {
-                if (mounted) {
-                  general_utils.showSnackbar(
-                    context,
-                    'Failed to continue: $e',
-                    general_utils.SnackBarType.error,
-                  );
-                }
-              }
-            },
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _registerNew() async {
-    try {
-      final success = await _registrationService.registerStage1(
-        phoneNumber: _phoneController.text.trim(),
-        password: _passwordController.text,
-        termsAccepted: _termsAccepted,
-      );
-
-      if (success && mounted) {
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (context) => OtpVerificationPage(
-              phoneNumber: _phoneController.text.trim(),
-            ),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        general_utils.showSnackbar(
-          context,
-          'Registration failed: $e',
-          general_utils.SnackBarType.error,
-        );
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Driver Registration'),
-        backgroundColor: Colors.blue,
-        foregroundColor: Colors.white,
-      ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
+          padding: const EdgeInsets.all(32.0),
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 20),
-                
-                // Header
-                const Icon(
-                  Icons.delivery_dining,
-                  size: 80,
-                  color: Colors.blue,
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Join as a Driver',
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
+                const SizedBox(height: 40),
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.1), shape: BoxShape.circle),
+                    child: const Icon(Icons.person_add_rounded, size: 60, color: AppColors.primary),
                   ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Create your driver account',
-                  style: TextStyle(
-                    fontSize: 16,
-                    color: Colors.grey,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 32),
-
-                // Phone Number Field
-                TextFormField(
-                  controller: _phoneController,
-                  decoration: const InputDecoration(
-                    labelText: 'Phone Number',
-                    prefixIcon: Icon(Icons.phone),
-                    border: OutlineInputBorder(),
-                    helperText: 'Enter your phone number including country code',
-                  ),
-                  keyboardType: TextInputType.phone,
-                  validator: _validatePhoneNumber,
-                ),
-                const SizedBox(height: 16),
-
-                // Password Field
-                TextFormField(
-                  controller: _passwordController,
-                  decoration: InputDecoration(
-                    labelText: 'Password',
-                    prefixIcon: const Icon(Icons.lock),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _isPasswordVisible ? Icons.visibility : Icons.visibility_off,
-                      ),
-                      onPressed: () {
-                        setState(() {
-                          _isPasswordVisible = !_isPasswordVisible;
-                        });
-                      },
-                    ),
-                    border: const OutlineInputBorder(),
-                    helperText: 'At least 6 characters with letters and numbers',
-                  ),
-                  obscureText: !_isPasswordVisible,
-                  validator: _validatePassword,
-                ),
-                const SizedBox(height: 16),
-
-                // Confirm Password Field
-                TextFormField(
-                  controller: _confirmPasswordController,
-                  decoration: InputDecoration(
-                    labelText: 'Confirm Password',
-                    prefixIcon: const Icon(Icons.lock_outline),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _isConfirmPasswordVisible ? Icons.visibility : Icons.visibility_off,
-                      ),
-                      onPressed: () {
-                        setState(() {
-                          _isConfirmPasswordVisible = !_isConfirmPasswordVisible;
-                        });
-                      },
-                    ),
-                    border: const OutlineInputBorder(),
-                  ),
-                  obscureText: !_isConfirmPasswordVisible,
-                  validator: _validateConfirmPassword,
                 ),
                 const SizedBox(height: 24),
-
-                // Terms and Conditions
+                const Text('Join the Fleet', style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
+                const Text('Start earning as a Gbewa Driver', style: TextStyle(fontSize: 16, color: AppColors.textMedLight), textAlign: TextAlign.center),
+                const SizedBox(height: 40),
+                
+                _buildTextField(
+                  controller: _phoneController,
+                  label: 'Phone Number',
+                  icon: Icons.phone_android_rounded,
+                  keyboardType: TextInputType.phone,
+                ),
+                const SizedBox(height: 20),
+                _buildTextField(
+                  controller: _passwordController,
+                  label: 'Password',
+                  icon: Icons.lock_outline_rounded,
+                  isPassword: true,
+                  isPasswordVisible: _isPasswordVisible,
+                  onToggleVisibility: () => setState(() => _isPasswordVisible = !_isPasswordVisible),
+                ),
+                const SizedBox(height: 20),
+                _buildTextField(
+                  controller: _confirmPasswordController,
+                  label: 'Confirm Password',
+                  icon: Icons.lock_outline_rounded,
+                  isPassword: true,
+                  isPasswordVisible: _isConfirmPasswordVisible,
+                  onToggleVisibility: () => setState(() => _isConfirmPasswordVisible = !_isConfirmPasswordVisible),
+                ),
+                const SizedBox(height: 24),
+                
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Checkbox(
                       value: _termsAccepted,
-                      onChanged: (value) {
-                        setState(() {
-                          _termsAccepted = value ?? false;
-                        });
-                      },
+                      onChanged: (v) => setState(() => _termsAccepted = v ?? false),
+                      activeColor: AppColors.primary,
                     ),
                     const Expanded(
-                      child: Text(
-                        'I agree to the Terms & Conditions and Privacy Policy',
-                        style: TextStyle(fontSize: 14),
-                      ),
+                      child: Text('I agree to the Terms & Conditions', style: TextStyle(fontSize: 13, color: AppColors.textMedLight)),
                     ),
                   ],
                 ),
-                const SizedBox(height: 24),
-
-                // Register Button
-                ElevatedButton(
+                const SizedBox(height: 32),
+                
+                FilledButton(
                   onPressed: _isLoading ? null : _register,
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    backgroundColor: Colors.blue,
-                    foregroundColor: Colors.white,
-                  ),
                   child: _isLoading
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                          ),
-                        )
-                      : const Text(
-                          'Create Account',
-                          style: TextStyle(fontSize: 16),
-                        ),
+                      ? const SizedBox(height: 24, width: 24, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Text('Create Account'),
                 ),
-                const SizedBox(height: 24),
-
-                // Back to login
+                
+                const SizedBox(height: 32),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Text('Already have an account? '),
+                    const Text('Already a member?', style: TextStyle(color: AppColors.textMedLight)),
                     TextButton(
                       onPressed: widget.onTap,
-                      child: const Text('Sign In'),
+                      child: const Text('Sign In', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
                     ),
                   ],
                 ),
@@ -484,6 +218,45 @@ class _RegisterPageState extends State<RegisterPage> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildTextField({
+    required TextEditingController controller,
+    required String label,
+    required IconData icon,
+    bool isPassword = false,
+    bool isPasswordVisible = false,
+    VoidCallback? onToggleVisibility,
+    TextInputType? keyboardType,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardTheme.color,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))],
+      ),
+      child: TextFormField(
+        controller: controller,
+        obscureText: isPassword && !isPasswordVisible,
+        keyboardType: keyboardType,
+        decoration: InputDecoration(
+          labelText: label,
+          prefixIcon: Icon(icon, color: AppColors.primary),
+          suffixIcon: isPassword 
+              ? IconButton(
+                  icon: Icon(isPasswordVisible ? Icons.visibility : Icons.visibility_off, color: Colors.grey),
+                  onPressed: onToggleVisibility,
+                )
+              : null,
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        ),
+        validator: (value) {
+           if (value == null || value.isEmpty) return 'Field is required';
+           return null;
+        },
       ),
     );
   }
