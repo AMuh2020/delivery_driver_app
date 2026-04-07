@@ -18,7 +18,7 @@ class AddressDetails {
 
   factory AddressDetails.fromJson(Map<String, dynamic> json) {
     return AddressDetails(
-      street: json['street'] ?? '',
+      street: json['street'] ?? json['street_address'] ?? '',
       city: json['city'] ?? '',
       state: json['state'] ?? '',
       postalCode: json['zip'] ?? '',

@@ -1,4 +1,4 @@
-import 'package:delivery_driver_app/services/ws_service.dart';
+import 'package:delivery_driver_app/services/ws/ws_types.dart';
 import 'package:flutter/material.dart';
 
 class StatusCard extends StatefulWidget {

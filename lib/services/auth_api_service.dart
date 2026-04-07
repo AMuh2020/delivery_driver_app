@@ -66,7 +66,7 @@ class AuthApiService {
       //     'response': response.body,
       //   },
       // );
-      if (response.statusCode == 200) {
+      if (response.statusCode == 200 || response.statusCode == 201) {
         await auth_utils.setUserDetails(_prefs, responseData);
         return responseData;
       } else {
@@ -74,13 +74,6 @@ class AuthApiService {
           print('Invalid credentials');
           throw InvalidCredentialsException('Your phone number or password is incorrect');
         } else {
-          // await logLoginError(
-          // isTokenLogin ? authToken! : credentials?['identifier'] ?? 'unknown',
-          //   'Login failed with status code ${response.statusCode}',
-          //   {
-          //     'response_data': responseData,
-          //   },
-          // );
           throw AuthException('Authentication failed: ${responseData['detail'] ?? 'Unknown error'}');
         }
       }
@@ -93,7 +86,7 @@ class AuthApiService {
         print("rethrowing auth exception");
         rethrow; // Re-throw known auth exceptions
       } else {
-        print("rethrowing unknown exception");
+        print("rethrowing unknown exception $e");
         throw Exception('An error occurred: ${e.toString()}'); // Handle other exceptions
       }
     }
@@ -115,11 +108,11 @@ class AuthApiService {
           'Authorization': 'Token $authToken',
         },
         body: jsonEncode({
-          'fcm_token': _prefs.getString('fcm_token'),
+          'fcm_token': _prefs.getString('fcm_token') ?? '',
         }),
       ).timeout(const Duration(seconds: 5));
-
-      if (response.statusCode == 200) {
+      print("Token auth response: ${response.body}");
+      if (response.statusCode == 200 || response.statusCode == 201) {
         final parsed = jsonDecode(response.body);
         await auth_utils.setUserDetails(_prefs, parsed);
         return parsed;
@@ -245,10 +238,14 @@ class AuthApiService {
           'user_type': 'DRIVER', // Fixed case to match schema
         }),
       );
+      final responseData = jsonDecode(response.body);
       print("response body ${response.body}");
-      if (response.statusCode != 201) {
-        final errorData = jsonDecode(response.body);
-        throw AuthException(errorData['message'] ?? "Registration failed");
+      
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        await auth_utils.setUserDetails(_prefs, responseData);
+        return;
+      } else {
+        throw AuthException(responseData['message'] ?? responseData['detail'] ?? "Registration failed");
       }
     } on SocketException {
       throw NetworkException('Cannot connect to the server');

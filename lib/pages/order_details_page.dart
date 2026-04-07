@@ -98,7 +98,7 @@ class OrderDetailsPage extends StatelessWidget {
                 const Icon(Icons.schedule, size: 20, color: Colors.grey),
                 const SizedBox(width: 8),
                 Text(
-                  'Ordered: ${_formatDateTime(order.orderTime)}',
+                  'Ordered: ${_formatDateTime(order.acceptedAt!)}',
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ],
@@ -144,7 +144,7 @@ class OrderDetailsPage extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              order.businessName,
+              order.business.name,
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
@@ -512,7 +512,7 @@ class OrderDetailsPage extends StatelessWidget {
             
             _buildTimelineItem(
               'Order Placed',
-              order.orderTime,
+              order.acceptedAt!,
               Icons.shopping_cart,
               Colors.blue,
               isCompleted: true,

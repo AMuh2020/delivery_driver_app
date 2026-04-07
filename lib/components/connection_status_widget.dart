@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:delivery_driver_app/services/ws_service.dart';
+import 'package:delivery_driver_app/services/ws/ws_types.dart';
 
 class ConnectionStatusWidget extends StatelessWidget {
   final WebSocketState connectionState;

@@ -50,20 +50,19 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyC8hRtEkVZiAX4Fm2KWQo795F7VmxRUzYI',
-    appId: '1:199143172529:android:075586f25bedc8069cb590',
-    messagingSenderId: '199143172529',
-    projectId: 'amal-delivery',
-    storageBucket: 'amal-delivery.firebasestorage.app',
+    apiKey: 'AIzaSyBsWPsENdnMX_tiUXM9VOZi2PkuWPu-a9k',
+    appId: '1:987725879617:android:38ff6e1650bcf5f313a9c0',
+    messagingSenderId: '987725879617',
+    projectId: 'gbewa-app',
+    storageBucket: 'gbewa-app.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyDyFE6_cKb-bpv8fXoyTGN5cjgqS663Joo',
-    appId: '1:199143172529:ios:fd59d6dc3074999b9cb590',
-    messagingSenderId: '199143172529',
-    projectId: 'amal-delivery',
-    storageBucket: 'amal-delivery.firebasestorage.app',
-    iosBundleId: 'com.example.deliveryDriverApp',
+    apiKey: 'AIzaSyDhQZuj9FVku-tKwWq6kjsbl2-Peb7LFJ8',
+    appId: '1:987725879617:ios:0c8cde1675b012a613a9c0',
+    messagingSenderId: '987725879617',
+    projectId: 'gbewa-app',
+    storageBucket: 'gbewa-app.firebasestorage.app',
+    iosBundleId: 'dev.amalworks.gbewa-driver',
   );
-
 }

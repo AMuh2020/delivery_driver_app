@@ -10,7 +10,8 @@ import 'package:delivery_driver_app/pages/auth/register_page.dart';
 import 'package:delivery_driver_app/pages/auth/otp_verification_page.dart';
 import 'package:delivery_driver_app/pages/auth/personal_details_page.dart';
 import 'package:delivery_driver_app/pages/auth/kyc_page.dart';
-import 'package:delivery_driver_app/services/shared_preferences_service.dart';
+import 'package:delivery_driver_app/pages/splash_page.dart';
+import 'package:delivery_driver_app/providers/auth_provider.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 final GlobalKey<NavigatorState> _homeNavigatorKey = GlobalKey<NavigatorState>();
@@ -21,23 +22,45 @@ final GlobalKey<NavigatorState> _settingsNavigatorKey = GlobalKey<NavigatorState
 class AppRouter {
   static final router = GoRouter(
     navigatorKey: _rootNavigatorKey,
-    initialLocation: '/home',
+    initialLocation: '/splash',
+    refreshListenable: AuthProvider(),
     redirect: (context, state) {
-      final prefs = SharedPreferencesService();
-      final token = prefs.getString('auth_token');
-      final isLoggingIn = state.matchedLocation.startsWith('/auth');
+      final authProvider = AuthProvider();
+      final isLoggedIn = authProvider.isLoggedIn;
+      final isInitializing = authProvider.isInitializing;
+      
+      final isSplash = state.matchedLocation == '/splash';
+      final isAuth = state.matchedLocation.startsWith('/auth');
 
-      if (token == null && !isLoggingIn) {
+      debugPrint('Router Redirect: location=${state.matchedLocation}, isInitializing=$isInitializing, isLoggedIn=$isLoggedIn');
+
+      // 1. While waiting for initial token check, stay on splash or go to splash
+      if (isInitializing) {
+        return isSplash ? null : '/splash';
+      }
+
+      // 2. If already on splash but initialized, move to next page
+      if (isSplash) {
+        return isLoggedIn ? '/home' : '/auth/login';
+      }
+
+      // 3. Not logged in -> force login
+      if (!isLoggedIn && !isAuth) {
         return '/auth/login';
       }
 
-      if (token != null && isLoggingIn) {
+      // 4. Logged in but on auth page -> go home
+      if (isLoggedIn && isAuth) {
         return '/home';
       }
 
       return null;
     },
     routes: [
+      GoRoute(
+        path: '/splash',
+        builder: (context, state) => const SplashPage(),
+      ),
       // Auth Routes
       GoRoute(
         path: '/auth/login',

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:delivery_driver_app/services/shared_preferences_service.dart';
 import 'package:delivery_driver_app/services/profile_auth_service.dart';
 import 'package:delivery_driver_app/models/user_profile.dart';
+import 'package:delivery_driver_app/providers/auth_provider.dart';
 
 class SettingsController extends ChangeNotifier {
-  final SharedPreferencesService _prefs = SharedPreferencesService();
   final ProfileAuthService _profileAuthService = ProfileAuthService();
+  final AuthProvider _authProvider = AuthProvider();
 
   UserProfile? _userProfile;
   bool _isLoading = false;
@@ -31,7 +31,7 @@ class SettingsController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
-    await _prefs.clear();
-    // GoRouter handles the redirect automatically via token check
+    await _authProvider.logout();
+    // GoRouter handles the redirect automatically via refreshListenable
   }
 }

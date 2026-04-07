@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:delivery_driver_app/controllers/home_controller.dart';
+import 'package:delivery_driver_app/services/ws/ws_types.dart';
 import 'package:delivery_driver_app/utils/app_theme.dart';
 import 'package:delivery_driver_app/components/order_request_overlay.dart';
 import 'package:delivery_driver_app/models/current_assignment.dart';
@@ -110,15 +111,26 @@ class _HomePageState extends State<HomePage> {
           ] : [],
         ),
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 12,
-              height: 12,
-              decoration: BoxDecoration(
-                color: isOnline ? Colors.white : Colors.grey,
-                shape: BoxShape.circle,
+            if (controller.webSocketState == WebSocketState.connecting || controller.webSocketState == WebSocketState.reconnecting)
+              const SizedBox(
+                width: 12,
+                height: 12,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                ),
+              )
+            else
+              Container(
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: isOnline ? Colors.white : Colors.grey,
+                  shape: BoxShape.circle,
+                ),
               ),
-            ),
             const SizedBox(width: 8),
             Text(
               isOnline ? 'ONLINE' : 'OFFLINE',
@@ -246,12 +258,12 @@ class _HomePageState extends State<HomePage> {
           ),
           const SizedBox(height: 16),
           Text(
-            business.name,
+            "${business.name}",
             style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
           Text(
-            business.address.street,
+            "${business.address.street}",
             style: const TextStyle(color: Colors.white70, fontSize: 14),
           ),
           const SizedBox(height: 24),
@@ -361,7 +373,7 @@ class _HomePageState extends State<HomePage> {
     final phase = controller.currentAssignment!.phase;
     if (phase == AssignmentPhase.enRouteDelivery) {
        _showCompletionDialog(context, controller);
-    } else {
+    } else if (phase == AssignmentPhase.readyForPickup) {
       controller.confirmPickup();
     }
   }

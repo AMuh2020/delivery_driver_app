@@ -70,7 +70,7 @@ class ActiveOrderCard extends StatelessWidget {
           
           // Order details
           _buildOrderDetailRow('Order ID', order.id.toString()),
-          _buildOrderDetailRow('Business', order.businessName),
+          _buildOrderDetailRow('Business', order.business.name),
           _buildOrderDetailRow('Customer', order.customerName),
           _buildOrderDetailRow('Pickup Location', order.pickupAddress),
           _buildOrderDetailRow('Delivery Location', order.deliveryAddress),

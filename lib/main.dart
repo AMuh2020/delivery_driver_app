@@ -10,6 +10,8 @@ import 'package:delivery_driver_app/services/fcm_message_service.dart';
 import 'package:delivery_driver_app/services/shared_preferences_service.dart';
 import 'package:delivery_driver_app/services/background_service.dart';
 
+import 'package:delivery_driver_app/providers/auth_provider.dart';
+
 // Navigation & Theme
 import 'package:delivery_driver_app/navigation/app_router.dart';
 import 'package:delivery_driver_app/utils/app_theme.dart';
@@ -30,7 +32,7 @@ void main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
   
-  await FcmMessageService().initialize();
+  // await FcmMessageService().initialize();
 
   // Get location permission
   await LocationService().handleLocationPermission();
@@ -48,6 +50,7 @@ void main() async {
   runApp(
     MultiProvider(
       providers: [
+        ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => HomeController()),
         ChangeNotifierProvider(create: (_) => OrdersController()),
         ChangeNotifierProvider(create: (_) => MapController()),

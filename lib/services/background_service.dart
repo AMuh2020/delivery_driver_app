@@ -2,20 +2,26 @@ import 'dart:async';
 import 'dart:ui';
 import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'ws_service.dart';
-import 'shared_preferences_service.dart';
+import 'package:delivery_driver_app/services/ws/ws_manager.dart';
+import 'package:delivery_driver_app/services/ws/ws_types.dart';
 
 const String notificationChannelId = 'delivery_driver_service';
 const int notificationId = 888;
 
+bool _isInitialized = false;
+
+/// Configuration for the service. This is called from the MAIN isolate only.
 Future<void> initializeService() async {
+  if (_isInitialized) return;
+  _isInitialized = true;
+  
   final service = FlutterBackgroundService();
 
   const AndroidNotificationChannel channel = AndroidNotificationChannel(
     notificationChannelId,
     'Delivery Driver Background Service',
     description: 'This channel is used for persistent delivery driver status.',
-    importance: Importance.high,
+    importance: Importance.low,
   );
 
   final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
@@ -29,11 +35,11 @@ Future<void> initializeService() async {
   await service.configure(
     androidConfiguration: AndroidConfiguration(
       onStart: onStart,
-      autoStart: true,
+      autoStart: false,
       isForegroundMode: true,
       notificationChannelId: notificationChannelId,
       initialNotificationTitle: 'Delivery Driver',
-      initialNotificationContent: 'Connecting...',
+      initialNotificationContent: 'Initializing...',
       foregroundServiceNotificationId: notificationId,
     ),
     iosConfiguration: IosConfiguration(
@@ -44,118 +50,92 @@ Future<void> initializeService() async {
   );
 }
 
+/// ENTRY POINT for the background isolate.
 @pragma('vm:entry-point')
 void onStart(ServiceInstance service) async {
+  // Register plugins for background isolate
   DartPluginRegistrant.ensureInitialized();
-
-  final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
-      FlutterLocalNotificationsPlugin();
-
-  // Initialize WebSocket Service in the background isolate
-  final WsService wsService = WsService();
-  final SharedPreferencesService prefs = SharedPreferencesService();
   
-  // Listen for state changes to update notification
-  wsService.stateStream.listen((state) {
-    _updateNotification(service, flutterLocalNotificationsPlugin, wsService);
-  });
+  try {
+    // Initialize notification plugin
+    final FlutterLocalNotificationsPlugin plugin = FlutterLocalNotificationsPlugin();
+    
+    // Using a more robust icon resolving strategy
+    const AndroidInitializationSettings initializationSettingsAndroid =
+        AndroidInitializationSettings('ic_launcher'); // We copied this to drawable/ic_launcher.png
+    
+    await plugin.initialize(
+        settings: const InitializationSettings(android: initializationSettingsAndroid),
+        onDidReceiveNotificationResponse: (details) {
+          // Handle notification tap in background if needed
+        }
+    );
 
-  wsService.driverStatusStream.listen((status) {
-    _updateNotification(service, flutterLocalNotificationsPlugin, wsService);
-  });
+    // Initialize WsManager
+    final WsManager manager = WsManager(service);
+    await manager.init();
+    
+    print('[BG_SERVICE] WsManager ready in background isolate');
 
-  wsService.assignmentStream.listen((assignment) {
-    _updateNotification(service, flutterLocalNotificationsPlugin, wsService);
-    if (assignment != null) {
-      // Trigger a heads-up notification for new assignment
-      _showAssignmentNotification(flutterLocalNotificationsPlugin, assignment.orderId);
-    }
-  });
+    // Notification update logic
+    manager.stateStream.listen((_) => _updateNotification(service, plugin, manager));
+    manager.driverStatusStream.listen((_) => _updateNotification(service, plugin, manager));
+    manager.assignmentStream.listen((assignment) {
+      _updateNotification(service, plugin, manager);
+      if (assignment != null) {
+        _showAssignmentNotification(plugin, assignment.orderId);
+      }
+    });
 
-  // Listen for stop signal
-  service.on('stopService').listen((event) {
-    wsService.disconnect();
-    service.stopSelf();
-  });
+    // Lifecycle signals
+    service.on('stopService').listen((_) async {
+      print('[BG_SERVICE] Stopping background service');
+      manager.disconnect();
+      await service.stopSelf();
+    });
 
-  // Listen for start signal
-  service.on('startService').listen((event) async {
-    print('[BG_SERVICE] Start signal received');
-    await wsService.connect();
-  });
-
-  // Listen for commands from foreground
-  service.on('acceptOrder').listen((event) {
-    if (event != null) {
-      wsService.acceptOrder(event['orderId']);
-    }
-  });
-
-  service.on('rejectOrder').listen((event) {
-    if (event != null) {
-      wsService.rejectOrder(event['orderId'], reason: event['reason']);
-    }
-  });
-
-  service.on('confirmOrderPickup').listen((event) {
-    if (event != null) {
-      wsService.confirmOrderPickup(event['orderId']);
-    }
-  });
-
-  service.on('completeDelivery').listen((event) {
-    if (event != null) {
-      wsService.completeDelivery(event['orderId'], event['confirmationCode']);
-    }
-  });
-
-  // Check if we should auto-connect (e.g. if driver was online before app close)
-  await prefs.init(); // Ensure prefs are initialized
-  wsService.setIsBackground(true); // Critical: set as background instance
-  final String? userId = prefs.getString('user_id');
-  final String? authToken = prefs.getString('auth_token');
-  
-  if (userId != null && authToken != null) {
-    print('[BG_SERVICE] Attempting background auto-connect');
-    await wsService.connect();
+  } catch (e, stack) {
+    print('[BG_SERVICE] FATAL STARTUP ERROR: $e');
+    print('[BG_SERVICE] STACK: $stack');
   }
 }
 
-Future<void> _updateNotification(
+void _updateNotification(
   ServiceInstance service,
   FlutterLocalNotificationsPlugin plugin,
-  WsService wsService,
-) async {
-  String title = 'Delivery Driver';
-  String content = 'Offline';
+  WsManager manager,
+) {
+  try {
+    String content = 'Offline';
+    final state = manager.currentState;
+    final status = manager.driverStatus;
+    final assignment = manager.currentAssignment;
 
-  if (wsService.isConnected) {
-    if (wsService.isOnAssignment) {
-      final phase = wsService.currentAssignment?.phase;
-      content = 'On Assignment: ${phase.toString().split('.').last}';
-    } else if (wsService.isAvailable) {
-      content = 'Online - Ready for orders';
+    if (state == WebSocketState.connected) {
+      if (status == DriverStatus.onAssignment) {
+        content = 'Active Order: ${assignment?.orderId}';
+      } else if (status == DriverStatus.available) {
+        content = 'Online - Ready for orders';
+      }
+    } else if (state == WebSocketState.connecting || state == WebSocketState.reconnecting) {
+      content = 'Connecting...';
     }
-  } else if (wsService.isConnecting || wsService.isReconnecting) {
-    content = 'Connecting...';
-  }
 
-  if (service is AndroidServiceInstance) {
-    if (await service.isForegroundService()) {
-      plugin.show(
-        notificationId,
-        title,
-        content,
-        const NotificationDetails(
-          android: AndroidNotificationDetails(
-            notificationChannelId,
-            'Delivery Driver Background Service',
-            icon: '@mipmap/ic_launcher', // Use default icon
-            ongoing: true,
-          ),
-        ),
-      );
+    if (service is AndroidServiceInstance) {
+      if (state == WebSocketState.connected) {
+        service.setForegroundNotificationInfo(
+          title: 'Gbewa Driver',
+          content: content,
+        );
+      } else {
+        service.setForegroundNotificationInfo(
+          title: 'Gbewa Driver',
+          content: 'Offline - ${content}',
+        );
+      }
     }
+  } catch (e) {
+    print('[BG_SERVICE] Notification update failed: $e');
   }
 }
 
@@ -163,18 +143,24 @@ Future<void> _showAssignmentNotification(
   FlutterLocalNotificationsPlugin plugin,
   String orderId,
 ) async {
-  await plugin.show(
-    999,
-    'New Order Assignment',
-    'Order #$orderId has been assigned to you!',
-    const NotificationDetails(
-      android: AndroidNotificationDetails(
-        'high_priority_assignments',
-        'Order Assignments',
-        importance: Importance.max,
-        priority: Priority.high,
-        fullScreenIntent: true,
+  try {
+    await plugin.show(
+      id: 999, // Separate ID from 888 to avoid collisions
+      title: 'New Assignment',
+      body: 'Order #$orderId has been assigned',
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'high_priority_assignments',
+          'Order Alerts',
+          importance: Importance.max,
+          priority: Priority.high,
+          fullScreenIntent: true,
+          icon: 'ic_launcher',
+          ticker: 'New Order Assignment',
+        ),
       ),
-    ),
-  );
+    );
+  } catch (e) {
+    print('[BG_SERVICE] Assignment notification failed: $e');
+  }
 }

@@ -1,3 +1,4 @@
+import 'package:delivery_driver_app/models/business_details.dart';
 import 'package:flutter/material.dart';
 
 // Common order models shared across the app
@@ -5,12 +6,11 @@ class Order {
   final int id;
   final String? customerId; // UUID
   final String? driverId; // UUID
-  final String businessName; // Changed from restaurantName
+  final BusinessDetails business; // Changed from restaurantName
   final String customerName;
   final String pickupAddress;
   final String deliveryAddress;
   final double deliveryFee;
-  final DateTime orderTime;
   final String? specialInstructions;
   final String status;
 
@@ -18,27 +18,26 @@ class Order {
     required this.id,
     this.customerId,
     this.driverId,
-    required this.businessName,
+    required this.business,
     required this.customerName,
     required this.pickupAddress,
     required this.deliveryAddress,
     required this.deliveryFee,
-    required this.orderTime,
     this.specialInstructions,
     required this.status,
   });
 
   factory Order.fromJson(Map<String, dynamic> map) {
+    print(map);
     return Order(
       id: map['id'] ?? map['order_id'] ?? 0,
       customerId: map['customer_id'],
       driverId: map['driver_id'],
-      businessName: map['business_name'] ?? map['restaurant_name'] ?? 'Unknown Business',
+      business: BusinessDetails.fromJson(map['business']),
       customerName: map['customer_name'] ?? 'Unknown Customer',
       pickupAddress: map['pickup_address'] ?? '',
       deliveryAddress: map['delivery_address'] ?? '',
       deliveryFee: double.tryParse(map['delivery_fee'].toString()) ?? 0.0,
-      orderTime: map['order_time'] != null ? DateTime.parse(map['order_time']) : DateTime.now(),
       specialInstructions: map['special_instructions'],
       status: map['status'] ?? 'PENDING',
     );
@@ -58,12 +57,11 @@ class HistoryOrder extends Order {
 
   HistoryOrder({
     required super.id,
-    required super.businessName,
+    required super.business,
     required super.customerName,
     required super.pickupAddress,
     super.deliveryAddress = '',
     required super.deliveryFee,
-    required super.orderTime,
     super.specialInstructions,
     required super.status,
     this.acceptedAt,
@@ -79,17 +77,16 @@ class HistoryOrder extends Order {
   factory HistoryOrder.fromJson(Map<String, dynamic> map) {
     return HistoryOrder(
       id: map['id'] ?? map['order_id'] ?? 0,
-      businessName: map['business_name'] ?? map['restaurant_name'] ?? 'Unknown Business',
+      business: BusinessDetails.fromJson(map['business']),
       customerName: map['customer_name'] ?? 'Unknown Customer',
       pickupAddress: map['pickup_address'] ?? '',
       deliveryFee: double.tryParse(map['delivery_fee'].toString()) ?? 0.0,
-      orderTime: map['order_time'] != null ? DateTime.parse(map['order_time']) : DateTime.now(),
       specialInstructions: map['special_instructions'],
       acceptedAt: map['accepted_at'] != null ? DateTime.parse(map['accepted_at']) : null,
       pickedUpAt: map['picked_up_at'] != null ? DateTime.parse(map['picked_up_at']) : null,
       deliveredAt: map['delivered_at'] != null ? DateTime.parse(map['delivered_at']) : null,
       status: map['status'] ?? 'unknown',
-      earnings: double.tryParse(map['earnings'].toString()),
+      earnings: double.tryParse(map['delivery_fee'].toString()),
       tip: double.tryParse(map['tip'].toString()),
       rating: int.tryParse(map['rating'].toString()),
       customerFeedback: map['customer_feedback'],

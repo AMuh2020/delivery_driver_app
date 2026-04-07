@@ -103,7 +103,7 @@ class _OrderNotificationOverlayState extends State<OrderNotificationOverlay> {
               ),
               const SizedBox(height: 16),
               
-              _buildOrderDetailRow('Business', widget.currentOrder!.businessName),
+              _buildOrderDetailRow('Business', widget.currentOrder!.business.name),
               _buildOrderDetailRow('Customer', widget.currentOrder!.customerName),
               _buildOrderDetailRow('Pickup', widget.currentOrder!.pickupAddress),
               _buildOrderDetailRow('Delivery', widget.currentOrder!.deliveryAddress),

@@ -10,14 +10,16 @@ enum AssignmentPhase {
   delivered;        // Order has been delivered
 
   static AssignmentPhase fromString(String phaseString) {
-    switch (phaseString.toUpperCase()) {
+    // Normalize string: uppercase and remove underscores
+    final normalized = phaseString.toUpperCase().replaceAll('_', '');
+    switch (normalized) {
       case 'ASSIGNED':
         return AssignmentPhase.assigned;
-      case 'EN_ROUTE_PICKUP':
+      case 'ENROUTEPICKUP':
         return AssignmentPhase.enRoutePickup;
-      case 'READY_FOR_PICKUP':
+      case 'READYFORPICKUP':
         return AssignmentPhase.readyForPickup;
-      case 'EN_ROUTE_DELIVERY':
+      case 'ENROUTEDELIVERY':
         return AssignmentPhase.enRouteDelivery;
       case 'DELIVERED':
         return AssignmentPhase.delivered;
@@ -48,6 +50,7 @@ class CurrentAssignment {
   });
 
   factory CurrentAssignment.fromJson(Map<String, dynamic> json) {
+    print("CurrentAssignment.fromJson: $json");
     return CurrentAssignment(
       orderId: json['orderId'] ?? '',
       phase: AssignmentPhase.fromString(json['phase'] ?? 'assigned'),
@@ -60,9 +63,19 @@ class CurrentAssignment {
   }
 
   Map<String, dynamic> toJson() {
+    // Convert to standard snake_case for consistency with API expectations
+    String phaseStr;
+    switch (phase) {
+      case AssignmentPhase.assigned: phaseStr = 'ASSIGNED'; break;
+      case AssignmentPhase.enRoutePickup: phaseStr = 'EN_ROUTE_PICKUP'; break;
+      case AssignmentPhase.readyForPickup: phaseStr = 'READY_FOR_PICKUP'; break;
+      case AssignmentPhase.enRouteDelivery: phaseStr = 'EN_ROUTE_DELIVERY'; break;
+      case AssignmentPhase.delivered: phaseStr = 'DELIVERED'; break;
+    }
+
     return {
       'orderId': orderId,
-      'phase': phase.name.toUpperCase(),
+      'phase': phaseStr,
       'deliveryFee': deliveryFee,
       'pickupTimeEstimate': pickupTimeEstimate,
       'deliveryTimeEstimate': deliveryTimeEstimate,

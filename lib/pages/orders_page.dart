@@ -1,3 +1,4 @@
+import 'package:delivery_driver_app/models/order.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:delivery_driver_app/controllers/orders_controller.dart';
@@ -55,7 +56,7 @@ class OrdersPage extends StatelessWidget {
     );
   }
 
-  Widget _buildOrderCard(BuildContext context, dynamic order) {
+  Widget _buildOrderCard(BuildContext context, HistoryOrder order) {
     final bool isDelivered = order.status.toUpperCase() == 'DELIVERED';
     
     return Container(
@@ -91,12 +92,12 @@ class OrdersPage extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            order.businessName,
+            order.business.name,
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 4),
           Text(
-            DateFormat('MMM dd, yyyy - hh:mm a').format(order.orderTime),
+            DateFormat('MMM dd, yyyy - hh:mm a').format(order.acceptedAt!),
             style: const TextStyle(color: AppColors.textMedLight, fontSize: 12),
           ),
           const Divider(height: 24),

@@ -243,7 +243,7 @@ class _DeliveryHistoryPageState extends State<DeliveryHistoryPage> {
                 children: [
                   Expanded(
                     child: Text(
-                      order.businessName,
+                      order.business.name,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -316,7 +316,7 @@ class _DeliveryHistoryPageState extends State<DeliveryHistoryPage> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    _formatDateTime(order.orderTime),
+                    _formatDateTime(order.acceptedAt!),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Colors.grey[600],
                     ),

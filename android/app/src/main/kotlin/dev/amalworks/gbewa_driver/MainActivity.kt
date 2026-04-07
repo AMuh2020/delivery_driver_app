@@ -1,4 +1,4 @@
-package com.amalworks.delivery_driver_app
+package dev.amalworks.gbewa_driver
 
 import io.flutter.embedding.android.FlutterActivity
 

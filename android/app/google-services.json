@@ -1,21 +1,21 @@
 {
   "project_info": {
-    "project_number": "199143172529",
-    "project_id": "amal-delivery",
-    "storage_bucket": "amal-delivery.firebasestorage.app"
+    "project_number": "987725879617",
+    "project_id": "gbewa-app",
+    "storage_bucket": "gbewa-app.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:199143172529:android:075586f25bedc8069cb590",
+        "mobilesdk_app_id": "1:987725879617:android:5db093b4da7249d713a9c0",
         "android_client_info": {
-          "package_name": "com.amalworks.delivery_driver_app"
+          "package_name": "dev.amalworks.gbewa"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyC8hRtEkVZiAX4Fm2KWQo795F7VmxRUzYI"
+          "current_key": "AIzaSyBsWPsENdnMX_tiUXM9VOZi2PkuWPu-a9k"
         }
       ],
       "services": {
@@ -26,34 +26,15 @@
     },
     {
       "client_info": {
-        "mobilesdk_app_id": "1:199143172529:android:120c234f1a8a282a9cb590",
+        "mobilesdk_app_id": "1:987725879617:android:38ff6e1650bcf5f313a9c0",
         "android_client_info": {
-          "package_name": "com.amalworks.gbewa"
+          "package_name": "dev.amalworks.gbewa_driver"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyC8hRtEkVZiAX4Fm2KWQo795F7VmxRUzYI"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:199143172529:android:9bf4ff28bf0c8c989cb590",
-        "android_client_info": {
-          "package_name": "com.amalworks.gbewa.dev"
-        }
-      },
-      "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyC8hRtEkVZiAX4Fm2KWQo795F7VmxRUzYI"
+          "current_key": "AIzaSyBsWPsENdnMX_tiUXM9VOZi2PkuWPu-a9k"
         }
       ],
       "services": {

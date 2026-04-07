@@ -1,12 +1,18 @@
 import 'dart:convert';
 import 'package:delivery_driver_app/services/shared_preferences_service.dart';
 
-Future<void> setUserDetails(SharedPreferencesService prefs, Map<String, dynamic> data) async {
+ Future<void> setUserDetails(SharedPreferencesService prefs, Map<String, dynamic> data) async {
   print('Setting user details: $data');
-  await prefs.setString('username', data['username']?.toString() ?? '');
-  await prefs.setString('auth_token', data['auth_token']?.toString() ?? '');
-  await prefs.setString('user_id', data['user_id']?.toString() ?? '');
-  await prefs.setString('phone_number', data['phone_number']?.toString() ?? '');
+  
+  // Extract token from multiple possible keys
+  final token = data['auth_token'] ?? data['token'];
+  // Extract user ID from multiple possible keys
+  final userId = data['user_id'] ?? data['id'] ?? data['user']?['id'] ?? data['user']?['user_id'];
+  
+  await prefs.setString('username', data['username']?.toString() ?? data['user']?['username']?.toString() ?? '');
+  await prefs.setString('auth_token', token?.toString() ?? '');
+  await prefs.setString('user_id', userId?.toString() ?? '');
+  await prefs.setString('phone_number', data['phone_number']?.toString() ?? data['phone']?.toString() ?? '');
   await prefs.setString('email', data['email']?.toString() ?? '');
 }
 

@@ -40,10 +40,11 @@ class BusinessDetails {
   });
 
   factory BusinessDetails.fromJson(Map<String, dynamic> json) {
+    print(json);
     return BusinessDetails(
-      name: json['name'] ?? json['restaurantName'] ?? '',
-      phone: json['phone'] ?? json['restaurantPhone'] ?? '',
-      address: AddressDetails.fromJson(json['address'] ?? json['businessAddress'] ?? json['restaurantAddress'] ?? {}),
+      name: json['name'] ?? '',
+      phone: json['phone'] ?? '',
+      address: AddressDetails.fromJson(json['address'] ?? {}),
       type: BusinessType.fromString(json['business_type'] ?? json['type']),
       logoUrl: json['logo_url'],
     );

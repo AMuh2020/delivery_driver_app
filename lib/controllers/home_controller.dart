@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:delivery_driver_app/services/ws_service.dart';
+import 'package:delivery_driver_app/services/ws/ws_client.dart';
+import 'package:delivery_driver_app/services/ws/ws_types.dart';
 import 'package:delivery_driver_app/models/current_assignment.dart';
 import 'package:delivery_driver_app/models/order_assignment_request.dart';
+import 'package:delivery_driver_app/services/shared_preferences_service.dart';
 
 class HomeController extends ChangeNotifier {
-  final WsService _wsService = WsService();
+  final WsClient _wsClient = WsClient();
   
   // UI State
   WebSocketState _webSocketState = WebSocketState.disconnected;
@@ -28,7 +30,9 @@ class HomeController extends ChangeNotifier {
   OrderAssignmentRequest? get currentOrderRequest => _currentOrderRequest;
   bool get isProcessing => _isProcessingAction;
   
-  bool get isOnline => _webSocketState == WebSocketState.connected || _webSocketState == WebSocketState.reconnecting;
+  bool get isOnline => _webSocketState == WebSocketState.connected || 
+                       _webSocketState == WebSocketState.reconnecting ||
+                       _webSocketState == WebSocketState.connecting;
   bool get isAvailable => _driverStatus == DriverStatus.available;
   bool get isOnAssignment => _driverStatus == DriverStatus.onAssignment;
 
@@ -37,33 +41,47 @@ class HomeController extends ChangeNotifier {
   }
 
   void _initialize() {
-    _webSocketState = _wsService.currentState;
-    _driverStatus = _wsService.driverStatus;
-    _currentAssignment = _wsService.currentAssignment;
+    _webSocketState = _wsClient.currentState;
+    _driverStatus = _wsClient.driverStatus;
+    _currentAssignment = _wsClient.currentAssignment;
 
-    _stateSub = _wsService.stateStream.listen((state) {
+    _stateSub = _wsClient.stateStream.listen((state) {
       _webSocketState = state;
       notifyListeners();
     });
 
-    _statusSub = _wsService.driverStatusStream.listen((status) {
+    _statusSub = _wsClient.statusStream.listen((status) {
       _driverStatus = status;
       notifyListeners();
     });
 
-    _assignmentSub = _wsService.assignmentStream.listen((assignment) {
+    _assignmentSub = _wsClient.assignmentStream.listen((assignment) {
       _currentAssignment = assignment;
       notifyListeners();
     });
 
-    _requestSub = _wsService.orderAssignmentStream.listen((request) {
+    _requestSub = _wsClient.orderRequestStream.listen((request) {
       _currentOrderRequest = request;
       notifyListeners();
     });
 
-    _errorSub = _wsService.errorStream.listen((error) {
+    _errorSub = _wsClient.errorStream.listen((error) {
       print('[HomeController] Error: $error');
     });
+
+    // Initial status query to sync with background
+    _wsClient.queryStatus();
+
+    // Check for active assignment to auto-connect
+    _autoConnectIfAssignmentExists();
+  }
+
+  void _autoConnectIfAssignmentExists() {
+    final assignment = SharedPreferencesService().getJson('current_assignment');
+    if (assignment != null && !isOnline) {
+      print('[HomeController] Active assignment found, auto-connecting...');
+      _wsClient.connect();
+    }
   }
 
   /// Toggles availability. This starts/stops the WebSocket connection.
@@ -77,9 +95,9 @@ class HomeController extends ChangeNotifier {
         if (isOnAssignment) {
           throw Exception('Cannot go offline during an active assignment');
         }
-        _wsService.disconnect();
+        _wsClient.disconnect();
       } else {
-        await _wsService.connect();
+        await _wsClient.connect();
       }
     } finally {
       _isProcessingAction = false;
@@ -93,8 +111,10 @@ class HomeController extends ChangeNotifier {
     notifyListeners();
     
     try {
-      await _wsService.acceptOrder(_currentOrderRequest!.orderId);
-      _currentOrderRequest = null;
+      final success = await _wsClient.acceptOrder(_currentOrderRequest!.orderId);
+      if (success) {
+        _currentOrderRequest = null;
+      }
     } finally {
       _isProcessingAction = false;
       notifyListeners();
@@ -107,8 +127,10 @@ class HomeController extends ChangeNotifier {
     notifyListeners();
     
     try {
-      await _wsService.rejectOrder(_currentOrderRequest!.orderId, reason: reason);
-      _currentOrderRequest = null;
+      final success = await _wsClient.rejectOrder(_currentOrderRequest!.orderId, reason: reason);
+      if (success) {
+        _currentOrderRequest = null;
+      }
     } finally {
       _isProcessingAction = false;
       notifyListeners();
@@ -117,12 +139,12 @@ class HomeController extends ChangeNotifier {
 
   Future<void> confirmPickup() async {
     if (_currentAssignment == null) return;
-    await _wsService.confirmOrderPickup(_currentAssignment!.orderId);
+    await _wsClient.confirmPickup(_currentAssignment!.orderId);
   }
 
   Future<void> completeDelivery(String code) async {
     if (_currentAssignment == null) return;
-    await _wsService.completeDelivery(_currentAssignment!.orderId, code);
+    await _wsClient.completeDelivery(_currentAssignment!.orderId, code);
   }
   
   void clearRequest() {

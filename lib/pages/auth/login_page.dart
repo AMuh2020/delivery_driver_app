@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:delivery_driver_app/services/auth_api_service.dart';
 import 'package:delivery_driver_app/services/driver_registration_service.dart';
+import 'package:delivery_driver_app/providers/auth_provider.dart';
 import 'package:delivery_driver_app/utils/general_utils.dart' as general_utils;
 import 'package:delivery_driver_app/utils/app_theme.dart';
 
@@ -19,7 +19,6 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final TextEditingController _phoneNumberController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
-  final _authApiService = AuthApiService();
   final _registrationService = DriverRegistrationService();
   bool _isLoading = false;
   bool _isPasswordVisible = false;
@@ -45,10 +44,11 @@ class _LoginPageState extends State<LoginPage> {
     setState(() => _isLoading = true);
 
     try {
-      final response = await _authApiService.login(false, credentials: {
-        'identifier': _phoneNumberController.text.trim(),
-        'password': _passwordController.text,
-      });
+      // Use AuthProvider for login so the AppRouter can react to the state change
+      final response = await AuthProvider().login(
+        _phoneNumberController.text.trim(),
+        _passwordController.text,
+      );
 
       if (mounted) {
         final status = response['status'];
