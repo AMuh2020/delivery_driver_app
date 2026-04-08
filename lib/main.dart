@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:provider/provider.dart';
 import 'package:delivery_driver_app/firebase_options.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 // Services
 import 'package:delivery_driver_app/services/location_service.dart';
@@ -32,7 +33,14 @@ void main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
   
-  // await FcmMessageService().initialize();
+  await FcmMessageService().initialize();
+
+  final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
+
+  // Inside an async function
+  await flutterLocalNotificationsPlugin
+      .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+      ?.requestNotificationsPermission();
 
   // Get location permission
   await LocationService().handleLocationPermission();

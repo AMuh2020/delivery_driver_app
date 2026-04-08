@@ -71,11 +71,51 @@ void onStart(ServiceInstance service) async {
         }
     );
 
+    if (service is AndroidServiceInstance) {
+      service.on('setAsForeground').listen((event) {
+        service.setAsForegroundService();
+      });
+
+      service.on('setAsBackground').listen((event) {
+        service.setAsBackgroundService();
+      });
+
+      await plugin
+      .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+      ?.createNotificationChannel(const AndroidNotificationChannel(
+        'foreground_service_channel', // id
+        'Foreground Service',        // name
+        description: 'Keep the app running in the background',
+        importance: Importance.low,
+      ));
+      
+      plugin.show(
+        id: 888, // Constant ID for the persistent notification
+        title: 'Delivery Service Active',
+        body: 'Watching for new orders...',
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'foreground_service_channel',
+            'Foreground Service',
+            ongoing: true,
+            importance: Importance.low, // Use low for persistent, high for alerts
+            priority: Priority.low,
+            icon: 'ic_launcher', // Must exist in drawable folder
+          ),
+        ),
+      );
+      service.setAsForegroundService();
+    }
+    
+
     // Initialize WsManager
     final WsManager manager = WsManager(service);
     await manager.init();
     
     print('[BG_SERVICE] WsManager ready in background isolate');
+
+    // Initial notification update (since stream listeners won't fire until a state change)
+    _updateNotification(service, plugin, manager);
 
     // Notification update logic
     manager.stateStream.listen((_) => _updateNotification(service, plugin, manager));
