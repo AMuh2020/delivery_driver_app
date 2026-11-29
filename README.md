@@ -16,9 +16,11 @@
 
 ## Story & Context
 
-The Driver App was spun up on **July 8, 2025** during the peak of the summer 2025 push (10 hours/day, documented near-daily for ~100 days on Instagram) to make Gbewa a true end-to-end delivery platform with live GPS tracking and instant rider dispatch.
+The Driver App was spun up on **July 8, 2025** during the peak of the summer 2025 push (10 hours/day, documented near-daily for ~100 days on [Instagram @amalworks_24](https://www.instagram.com/amalworks_24/), with a [walkthrough video near completion](https://youtu.be/ncC6IVU64_w?si=Qakn-0Xl3Q_lhY2o)) to make Gbewa a true end-to-end delivery platform with live GPS tracking and instant rider dispatch.
 
-While building the driver app taught me more about real-time mobile systems than anything else in the project, the real-world operational side—recruiting, verifying, and retaining reliable riders in Ilorin—proved much harder than the engineering. After late 2025 (when even Nigeria's largest delivery provider's entry into Ilorin was short-lived) and as another project took off, Gbewa was wound down and open-sourced.
+While building the driver app taught me more about real-time mobile systems than anything else in the project—especially running **multiple driver apps at once** to test cascading offers and watching simulated GPS updates stream live into the customer app—the real-world operational side (recruiting, verifying, and retaining reliable riders in Ilorin) proved much harder than the engineering. After late 2025 (when even Chowdeck's entry into Ilorin was short-lived—[YouTube video](https://www.youtube.com/watch?v=A7OFNgGTpsY)) and as another project took off, Gbewa was wound down and open-sourced.
+
+> **Testing anecdote:** Like the rest of the Gbewa stack, this app has little to no automated tests—instead, it was battle-tested by running the full end-to-end order loop **400+ times** by hand across multiple emulators and physical phones.
 
 ---
 
@@ -41,11 +43,13 @@ The git history captures the exact evolution of that architecture:
 ### 2. Background Execution & Android Foreground Services
 Drivers don't keep the app open in the foreground while navigating on a motorbike. Implementing `lib/services/background_service.dart` required learning Android's foreground service rules (`FOREGROUND_SERVICE_LOCATION`, `FOREGROUND_SERVICE_SPECIAL_USE`, `ACCESS_BACKGROUND_LOCATION`, `WAKE_LOCK`, and persistent notification channels) so GPS pings and WebSocket heartbeats survive screen locks.
 
-### 3. State Machines & Driver Dispatch Flow
+### 3. State Machines, Multi-Driver Dispatch, & Live Route Tracking
 On the driver side, an assignment moves through a tight, time-sensitive loop:
 1. **Online / Available** → Driver toggles availability; backend registers them in `driver_<user_id>` group.
-2. **Offer Received (`ORDER_ASSIGNMENT_REQUEST`)** → Full-screen/overlay countdown dialog with pickup/dropoff map preview and payout. Driver has 15 seconds to accept or reject before the backend reassigns.
-3. **Active Delivery** → Pickup confirmation → live GPS streaming to `order_<order_id>` → **4-digit delivery completion code** verification (`completion_code_dialog.dart`) to prevent fraudulent drop-offs and trigger driver/business payouts.
+2. **Offer Received (`ORDER_ASSIGNMENT_REQUEST`)** → Full-screen/overlay countdown dialog with pickup/dropoff map preview and payout. Driver has **15 seconds** to accept or reject before the backend automatically cascades the offer to the next available driver.
+3. **Active Delivery** → Pickup confirmation → live GPS streaming to `order_<order_id>` (updating the customer's map in real time and storing coordinates so full routes could be **mapped and visualized post-journey**) → **4-digit delivery completion code** verification (`completion_code_dialog.dart`) to prevent fraudulent drop-offs and trigger driver/business payouts.
+
+**Comparing with industry dispatch:** Getting multiple driver apps running simultaneously and watching rejections or 15-second timeouts cascade cleanly from one rider to the next was one of the most satisfying parts of the project. I researched how **Uber** ranks couriers (with plans to add proximity, completed-order count, and fairness heuristics)—whereas industry-scale platforms go further with batched global matching across spatial grids (H3), ML-predicted ETAs, and dedicated ingestion pipelines for millions of concurrent GPS streams.
 
 ### 4. Driver Onboarding & KYC Flow
 Built a multi-step registration pipeline (`lib/pages/auth/`): phone registration → OTP verification → personal details → KYC document collection → registration status tracking.
