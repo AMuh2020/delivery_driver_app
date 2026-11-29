@@ -1,6 +1,16 @@
 library;
-// String host = "10.0.2.2:8000";
-String host = "192.168.169.110:8000";
-// String serverUrl = "http://$host"; 
-// String host = "api.amalgbewa.com"; 
-String serverUrl = "http://${host}";
+
+/// Backend host configured at build time via `--dart-define=API_HOST=...`.
+/// Defaults to Android emulator localhost (`10.0.2.2:8000`).
+const String host = String.fromEnvironment(
+  'API_HOST',
+  defaultValue: '10.0.2.2:8000',
+);
+
+const bool useHttps = bool.fromEnvironment(
+  'USE_HTTPS',
+  defaultValue: false,
+);
+
+String get serverUrl => '${useHttps ? 'https' : 'http'}://$host';
+

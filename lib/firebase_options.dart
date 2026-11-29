@@ -50,19 +50,19 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyBsWPsENdnMX_tiUXM9VOZi2PkuWPu-a9k',
-    appId: '1:987725879617:android:38ff6e1650bcf5f313a9c0',
-    messagingSenderId: '987725879617',
-    projectId: 'gbewa-app',
-    storageBucket: 'gbewa-app.firebasestorage.app',
+    apiKey: 'YOUR_FIREBASE_ANDROID_API_KEY',
+    appId: 'YOUR_FIREBASE_ANDROID_APP_ID',
+    messagingSenderId: 'YOUR_FIREBASE_MESSAGING_SENDER_ID',
+    projectId: 'your-firebase-project-id',
+    storageBucket: 'your-firebase-project-id.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyDhQZuj9FVku-tKwWq6kjsbl2-Peb7LFJ8',
-    appId: '1:987725879617:ios:0c8cde1675b012a613a9c0',
-    messagingSenderId: '987725879617',
-    projectId: 'gbewa-app',
-    storageBucket: 'gbewa-app.firebasestorage.app',
+    apiKey: 'YOUR_FIREBASE_IOS_API_KEY',
+    appId: 'YOUR_FIREBASE_IOS_APP_ID',
+    messagingSenderId: 'YOUR_FIREBASE_MESSAGING_SENDER_ID',
+    projectId: 'your-firebase-project-id',
+    storageBucket: 'your-firebase-project-id.firebasestorage.app',
     iosBundleId: 'dev.amalworks.gbewa-driver',
   );
 }

@@ -1,1 +1,30 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"gbewa-app","appId":"1:987725879617:android:38ff6e1650bcf5f313a9c0","fileOutput":"android/app/google-services.json"}},"ios":{"default":{"projectId":"gbewa-app","appId":"1:987725879617:ios:0c8cde1675b012a613a9c0","uploadDebugSymbols":false,"fileOutput":"ios/Runner/GoogleService-Info.plist"}},"dart":{"lib/firebase_options.dart":{"projectId":"gbewa-app","configurations":{"android":"1:987725879617:android:38ff6e1650bcf5f313a9c0","ios":"1:987725879617:ios:0c8cde1675b012a613a9c0"}}}}}}
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "your-firebase-project-id",
+          "appId": "1:000000000000:android:0000000000000000000000",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "ios": {
+        "default": {
+          "projectId": "your-firebase-project-id",
+          "appId": "1:000000000000:ios:0000000000000000000000",
+          "uploadDebugSymbols": false,
+          "fileOutput": "ios/Runner/GoogleService-Info.plist"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "your-firebase-project-id",
+          "configurations": {
+            "android": "1:000000000000:android:0000000000000000000000",
+            "ios": "1:000000000000:ios:0000000000000000000000"
+          }
+        }
+      }
+    }
+  }
+}

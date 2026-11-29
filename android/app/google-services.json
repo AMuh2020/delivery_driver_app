@@ -1,13 +1,13 @@
 {
   "project_info": {
-    "project_number": "987725879617",
-    "project_id": "gbewa-app",
-    "storage_bucket": "gbewa-app.firebasestorage.app"
+    "project_number": "000000000000",
+    "project_id": "your-firebase-project-id",
+    "storage_bucket": "your-firebase-project-id.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:987725879617:android:5db093b4da7249d713a9c0",
+        "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
         "android_client_info": {
           "package_name": "dev.amalworks.gbewa"
         }
@@ -15,7 +15,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyBsWPsENdnMX_tiUXM9VOZi2PkuWPu-a9k"
+          "current_key": "YOUR_FIREBASE_ANDROID_API_KEY"
         }
       ],
       "services": {
@@ -26,7 +26,7 @@
     },
     {
       "client_info": {
-        "mobilesdk_app_id": "1:987725879617:android:38ff6e1650bcf5f313a9c0",
+        "mobilesdk_app_id": "1:000000000000:android:0000000000000000000001",
         "android_client_info": {
           "package_name": "dev.amalworks.gbewa_driver"
         }
@@ -34,7 +34,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyBsWPsENdnMX_tiUXM9VOZi2PkuWPu-a9k"
+          "current_key": "YOUR_FIREBASE_ANDROID_API_KEY"
         }
       ],
       "services": {
