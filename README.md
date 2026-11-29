@@ -7,10 +7,10 @@
 ### The Gbewa Ecosystem
 | Component | Stack | Repository |
 | :--- | :--- | :--- |
-| **Driver App** *(this repo)* | Flutter (`Provider`, `go_router`, Google Maps, WebSockets, Background Service, FCM) | `<!-- TODO: add GitHub link -->` |
-| **Customer App** | Flutter (`Provider`, `go_router`, Google Maps, WebSockets, Paystack WebView) | `<!-- TODO: add GitHub link -->` |
-| **Backend API & Realtime** | Django, DRF, Channels (Daphne), Redis, PostGIS (hosted on GCP `e2-micro`) | `<!-- TODO: add GitHub link -->` |
-| **Website & Restaurant Dashboard** | Next.js, React Query, Tailwind CSS, Firebase (hosted on Vercel) | `<!-- TODO: add GitHub link -->` |
+| **Driver App** *(this repo)* | Flutter (`Provider`, `go_router`, Google Maps, WebSockets, Background Service, FCM) | https://github.com/AMuh2020/delivery_driver_app |
+| **Customer App** | Flutter (`Provider`, `go_router`, Google Maps, WebSockets, Paystack WebView) | https://github.com/AMuh2020/delivery_app |
+| **Backend API & Realtime** | Django, DRF, Channels (Daphne), Redis, PostGIS (hosted on GCP `e2-micro) | https://github.com/AMuh2020/deliveryapp_backend |
+| **Website & Restaurant Dashboard** | Next.js, React Query, Tailwind CSS, Firebase (hosted on Vercel) | https://github.com/AMuh2020/delivery_app_website |
 
 ---
 
